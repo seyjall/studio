@@ -24,7 +24,7 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Separator } from '@/components/ui/separator';
+import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAuth } from '@/hooks/use-auth';
 import { useFirebase, useCollection } from '@/firebase';
@@ -37,13 +37,75 @@ function PostAnalyticsCard({ post }: { post: Content }) {
 
     // --- Reactions (Likes/Comments) ---
     const reactionsQuery = useMemoFirebase(() => {
-        if (!firestore || !post.id) return null; // FIX: Ensure post.id exists
+        if (!firestore || !post.id || post.type === 'poll') return null;
         return query(collection(firestore, `content/${post.id}/reactions`), orderBy('createdAt', 'desc'));
-    }, [firestore, post.id]);
+    }, [firestore, post.id, post.type]);
     const { data: reactions, isLoading: reactionsLoading } = useCollection<Reaction>(reactionsQuery);
+
+    // --- Polls (Votes) ---
+    const votesQuery = useMemoFirebase(() => {
+        if (!firestore || !post.id || post.type !== 'poll') return null;
+        return collection(firestore, `content/${post.id}/votes`);
+    }, [firestore, post.id, post.type]);
+    const { data: votes, isLoading: votesLoading } = useCollection<PollVote>(votesQuery);
 
     const likes = useMemo(() => reactions?.filter(r => r.type === 'like').length ?? 0, [reactions]);
     const comments = useMemo(() => reactions?.filter(r => r.type === 'comment').length ?? 0, [reactions]);
+
+    const totalVotes = votes?.length ?? 0;
+    const pollResults = useMemo(() => {
+        if (post.type !== 'poll' || !post.options || !votes) return {};
+        const results: Record<string, number> = {};
+        post.options.forEach(option => results[option] = 0);
+        votes.forEach(vote => {
+            if (results[vote.option] !== undefined) {
+                results[vote.option]++;
+            }
+        });
+        return results;
+    }, [post.type, post.options, votes]);
+
+    const renderAnalytics = () => {
+        if (post.type === 'poll') {
+            if (votesLoading) return <p>Loading poll results...</p>;
+            return (
+                <div className="space-y-3">
+                    <div className="flex justify-between items-center text-xs text-muted-foreground">
+                        <span>Poll Results</span>
+                        <span>Total Votes: {totalVotes}</span>
+                    </div>
+                    {post.options?.map((option) => {
+                         const votesForOption = pollResults[option] ?? 0;
+                         const percentage = totalVotes > 0 ? (votesForOption / totalVotes) * 100 : 0;
+                        return (
+                            <div key={option} className="space-y-1">
+                                <div className="flex justify-between text-sm">
+                                    <span className="font-medium">{option}</span>
+                                    <span className="text-muted-foreground">{votesForOption} ({percentage.toFixed(0)}%)</span>
+                                </div>
+                                <Progress value={percentage} className="h-2" />
+                            </div>
+                        )
+                    })}
+                </div>
+            )
+        }
+        
+        if (reactionsLoading) return <p>Loading analytics...</p>;
+
+        return (
+            <div className="flex gap-6 text-sm">
+                <div className="flex items-center gap-2">
+                    <Heart className="h-4 w-4 text-muted-foreground" />
+                    <span>{likes} {likes === 1 ? 'Like' : 'Likes'}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                    <MessageSquare className="h-4 w-4 text-muted-foreground" />
+                    <span>{comments} {comments === 1 ? 'Comment' : 'Comments'}</span>
+                </div>
+            </div>
+        )
+    }
 
     return (
         <Card>
@@ -59,18 +121,7 @@ function PostAnalyticsCard({ post }: { post: Content }) {
                 </div>
             </CardHeader>
             <CardContent>
-                {reactionsLoading ? <p>Loading analytics...</p> : (
-                    <div className="flex gap-6 text-sm">
-                        <div className="flex items-center gap-2">
-                            <Heart className="h-4 w-4 text-muted-foreground" />
-                            <span>{likes} {likes === 1 ? 'Like' : 'Likes'}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <MessageSquare className="h-4 w-4 text-muted-foreground" />
-                            <span>{comments} {comments === 1 ? 'Comment' : 'Comments'}</span>
-                        </div>
-                    </div>
-                )}
+                {renderAnalytics()}
             </CardContent>
         </Card>
     )
@@ -340,3 +391,5 @@ export default function AdminDashboard() {
     </div>
   );
 }
+
+    
