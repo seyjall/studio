@@ -10,6 +10,7 @@ import {
   BarChart3,
   Users,
   LogOut,
+  UserCog,
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 
@@ -56,6 +57,7 @@ const navItems = {
     ],
     [UserRole.ADMIN]: [
         { href: '/dashboard/admin', label: 'Admin Dashboard', icon: BarChart3 },
+        { href: '/dashboard/admin/users', label: 'User Management', icon: UserCog },
     ],
 };
 
