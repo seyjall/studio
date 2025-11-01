@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from 'react';
-import { BarChart, Bar, XAxis, CartesianGrid, Image as ImageIcon, Send } from 'lucide-react';
+import { BarChart as BarChartIcon, Image as ImageIcon, Send } from 'lucide-react';
 import { format } from 'date-fns';
 import Image from 'next/image';
+import { Bar, BarChart, CartesianGrid, XAxis } from 'recharts';
 
 import { Button } from '@/components/ui/button';
 import {

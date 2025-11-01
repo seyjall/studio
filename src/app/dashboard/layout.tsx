@@ -61,7 +61,7 @@ export default function DashboardLayout({ children }: PropsWithChildren) {
     const { user, logout } = useAuth();
 
     const availableNavItems = user ? navItems[user.role] : [];
-    const allNavItemsForTitle = [...navItems.STUDENT, ...navItems.ADMIN];
+    const allNavItemsForTitle = [...navItems[UserRole.STUDENT], ...navItems[UserRole.ADMIN]];
     const pageTitle = allNavItemsForTitle.find(item => pathname.startsWith(item.href))?.label ?? 'Dashboard';
 
   return (
