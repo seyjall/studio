@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect } from 'react';
@@ -59,25 +60,24 @@ const useUsers = () => {
     const [users, setUsers] = useState<Record<string, AppUser>>({});
     const [isLoading, setIsLoading] = useState(true);
 
-    const usersQuery = useMemoFirebase(() => {
-        if (!firestore) return null;
-        return collection(firestore, 'users');
-    }, [firestore]);
-
-    const { data: userList } = useCollection<AppUser>(usersQuery);
-
-    useEffect(() => {
-        if (userList) {
-            const userMap = userList.reduce((acc, user) => {
-                acc[user.id] = user;
-                return acc;
-            }, {} as Record<string, AppUser>);
-            setUsers(userMap);
-            setIsLoading(false);
+    const fetchUser = async (uid: string) => {
+        if (!firestore || users[uid]) return;
+        try {
+            const userRef = doc(firestore, 'users', uid);
+            const userSnap = await getDoc(userRef);
+            if (userSnap.exists()) {
+                setUsers(prev => ({ ...prev, [uid]: userSnap.data() as AppUser }));
+            }
+        } catch (error) {
+            console.error("Error fetching user:", error);
         }
-    }, [userList]);
+    };
 
-    return { users, isLoading };
+    const finishedLoading = () => {
+        setIsLoading(false);
+    }
+
+    return { users, isLoading, fetchUser, finishedLoading };
 }
 
 
@@ -127,7 +127,6 @@ export default function StudentDashboard() {
   const { user } = useAuth();
   const { firestore } = useFirebase();
   const { posts, isLoading: postsLoading } = useContent();
-  const { users, isLoading: usersLoading } = useUsers();
 
   const [newComments, setNewComments] = useState<{ [key: string]: string }>({});
 
@@ -176,7 +175,7 @@ export default function StudentDashboard() {
   };
 
 
-  if (postsLoading || usersLoading) {
+  if (postsLoading) {
     return <div>Loading posts...</div>
   }
 
@@ -187,7 +186,6 @@ export default function StudentDashboard() {
           key={post.id} 
           post={post} 
           user={user} 
-          users={users}
           onLike={handleLike} 
           onComment={handlePostComment}
           commentText={newComments[post.id] || ''}
@@ -201,15 +199,15 @@ export default function StudentDashboard() {
 interface PostCardProps {
   post: Content;
   user: AppUser | null;
-  users: Record<string, AppUser>;
   onLike: (postId: string) => void;
   onComment: (postId: string) => void;
   commentText: string;
   onCommentChange: (text: string) => void;
 }
 
-function PostCard({ post, user, users, onLike, onComment, commentText, onCommentChange }: PostCardProps) {
+function PostCard({ post, user, onLike, onComment, commentText, onCommentChange }: PostCardProps) {
     const { firestore } = useFirebase();
+    const { users, fetchUser, finishedLoading, isLoading: usersLoading } = useUsers();
     
     const reactionsQuery = useMemoFirebase(() => {
         if (!firestore) return null;
@@ -220,6 +218,18 @@ function PostCard({ post, user, users, onLike, onComment, commentText, onComment
 
     const likes = reactions?.filter(r => r.type === 'like').length ?? 0;
     const comments = reactions?.filter(r => r.type === 'comment') ?? [];
+
+    useEffect(() => {
+        if (comments.length > 0) {
+            comments.forEach(comment => {
+                fetchUser(comment.studentId);
+            });
+            finishedLoading();
+        } else {
+            finishedLoading();
+        }
+    }, [comments, fetchUser, finishedLoading]);
+
 
     const getCommentAuthor = (studentId: string): AppUser | undefined => {
         return users[studentId];
@@ -268,7 +278,7 @@ function PostCard({ post, user, users, onLike, onComment, commentText, onComment
               <CollapsibleContent className="w-full space-y-4 pt-4">
                   <Separator />
                   <div className="space-y-4">
-                      {reactionsLoading ? <p>Loading comments...</p> : comments.map(comment => {
+                      {(reactionsLoading || usersLoading) ? <p>Loading comments...</p> : comments.map(comment => {
                           const author = getCommentAuthor(comment.studentId);
                           if (!author) return null;
                           return (
@@ -311,3 +321,5 @@ function PostCard({ post, user, users, onLike, onComment, commentText, onComment
         </Collapsible>
     )
 }
+
+    

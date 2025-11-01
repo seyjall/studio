@@ -9,7 +9,9 @@ service cloud.firestore {
     }
 
     function isRole(role) {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role;
+      // Ensure the user exists and has a role before checking it.
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role;
     }
 
     function isAdmin() {
@@ -21,7 +23,10 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow read, write: if isOwner(userId);
+      // Admins can read any user profile, students can only read their own.
+      allow read: if isAdmin() || isOwner(userId);
+      // Users can only write to their own profile.
+      allow write: if isOwner(userId);
     }
 
     match /content/{contentId} {
@@ -32,7 +37,10 @@ service cloud.firestore {
     match /content/{contentId}/reactions/{reactionId} {
       allow read: if isStudent() || isAdmin();
       allow create: if isStudent() && request.resource.data.studentId == request.auth.uid;
+      // Users can only update/delete their own reactions.
       allow update, delete: if isStudent() && resource.data.studentId == request.auth.uid;
     }
   }
 }
+
+    
