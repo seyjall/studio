@@ -9,6 +9,7 @@ import {
   Settings,
   BarChart3,
   Users,
+  LogOut,
 } from 'lucide-react';
 
 import {
@@ -34,7 +35,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useIsMobile } from '@/hooks/use-mobile';
-
+import { useAuth, UserRole } from '@/hooks/use-auth';
 
 function AppLogo() {
   return (
@@ -45,16 +46,23 @@ function AppLogo() {
   );
 }
 
+const navItems = {
+    [UserRole.STUDENT]: [
+        { href: '/dashboard/student', label: 'Student Feed', icon: Users },
+    ],
+    [UserRole.ADMIN]: [
+        { href: '/dashboard/admin', label: 'Admin Dashboard', icon: BarChart3 },
+    ],
+};
+
 export default function DashboardLayout({ children }: PropsWithChildren) {
     const pathname = usePathname();
     const isMobile = useIsMobile();
+    const { user, logout } = useAuth();
 
-    const navItems = [
-        { href: '/dashboard/student', label: 'Student Feed', icon: Users },
-        { href: '/dashboard/admin', label: 'Admin Dashboard', icon: BarChart3 },
-    ];
-
-    const pageTitle = navItems.find(item => pathname.startsWith(item.href))?.label ?? 'Dashboard';
+    const availableNavItems = user ? navItems[user.role] : [];
+    const allNavItemsForTitle = [...navItems.STUDENT, ...navItems.ADMIN];
+    const pageTitle = allNavItemsForTitle.find(item => pathname.startsWith(item.href))?.label ?? 'Dashboard';
 
   return (
     <SidebarProvider>
@@ -64,7 +72,7 @@ export default function DashboardLayout({ children }: PropsWithChildren) {
         </SidebarHeader>
         <SidebarContent>
           <SidebarMenu>
-            {navItems.map((item) => (
+            {availableNavItems.map((item) => (
                 <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton asChild isActive={pathname.startsWith(item.href)} tooltip={item.label}>
                         <Link href={item.href}>
@@ -101,19 +109,22 @@ export default function DashboardLayout({ children }: PropsWithChildren) {
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className="rounded-full">
                 <Avatar className="h-8 w-8 border">
-                  <AvatarImage src="https://picsum.photos/seed/user/40/40" alt="@user" />
-                  <AvatarFallback>U</AvatarFallback>
+                  <AvatarImage src={user?.avatarUrl} alt={user?.name} />
+                  <AvatarFallback>{user?.name.charAt(0)}</AvatarFallback>
                 </Avatar>
                 <span className="sr-only">Toggle user menu</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuLabel>My Account</DropdownMenuLabel>
+              <DropdownMenuLabel>{user?.name}</DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem>Settings</DropdownMenuItem>
               <DropdownMenuItem>Support</DropdownMenuItem>
               <DropdownMenuSeparator />
-              <Link href="/"><DropdownMenuItem>Logout</DropdownMenuItem></Link>
+              <DropdownMenuItem onClick={logout}>
+                <LogOut className="mr-2 h-4 w-4" />
+                <span>Logout</span>
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </header>

@@ -1,8 +1,9 @@
 "use client";
 
-import { BarChart, Bar, XAxis, CartesianGrid } from 'recharts';
-import { Send } from 'lucide-react';
+import { useState } from 'react';
+import { BarChart, Bar, XAxis, CartesianGrid, Image as ImageIcon, Send } from 'lucide-react';
 import { format } from 'date-fns';
+import Image from 'next/image';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -18,6 +19,7 @@ import {
   ChartTooltipContent,
   type ChartConfig
 } from "@/components/ui/chart";
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { engagementData, mockPosts, totalStats } from '@/lib/mock-data';
 import { Separator } from '@/components/ui/separator';
@@ -34,6 +36,21 @@ const chartConfig = {
 } satisfies ChartConfig;
 
 export default function AdminDashboard() {
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+
+  const handleImageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setImagePreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    } else {
+      setImagePreview(null);
+    }
+  };
+
   return (
     <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
       <div className="lg:col-span-2 space-y-6">
@@ -50,7 +67,25 @@ export default function AdminDashboard() {
                 placeholder="What's on your mind?"
                 className="min-h-[120px]"
               />
-              <div className="flex justify-end">
+              {imagePreview && (
+                <div className="relative">
+                  <Image
+                    src={imagePreview}
+                    alt="Image preview"
+                    width={500}
+                    height={300}
+                    className="rounded-md object-cover w-full aspect-video"
+                  />
+                </div>
+              )}
+              <div className="flex justify-between items-center">
+                <Input id="picture" type="file" className="hidden" onChange={handleImageChange} accept="image/*" />
+                <Button variant="outline" asChild>
+                   <label htmlFor="picture" className="cursor-pointer">
+                    <ImageIcon className="mr-2 h-4 w-4" />
+                    Add Image
+                  </label>
+                </Button>
                 <Button>
                   <Send className="mr-2 h-4 w-4" />
                   Post
@@ -69,6 +104,11 @@ export default function AdminDashboard() {
                 {mockPosts.slice(0, 3).map((post, index) => (
                     <div key={post.id}>
                         <div className="grid gap-1">
+                            {post.imageUrl && (
+                                <div className="relative aspect-video mb-2">
+                                    <Image src={post.imageUrl} alt="Post image" fill className="rounded-md object-cover" />
+                                </div>
+                            )}
                             <p className="font-medium">{post.content.substring(0, 100)}...</p>
                             <div className="flex items-center gap-4 text-sm text-muted-foreground">
                                 <span>{format(new Date(post.timestamp), "MMM d, yyyy")}</span>

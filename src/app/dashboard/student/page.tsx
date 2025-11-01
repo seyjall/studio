@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { formatDistanceToNow } from 'date-fns';
 import { Heart, MessageSquare } from 'lucide-react';
+import Image from 'next/image';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -11,9 +12,11 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Textarea } from '@/components/ui/textarea';
 import { mockPosts, type Post } from '@/lib/mock-data';
 import { Separator } from '@/components/ui/separator';
+import { useAuth } from '@/hooks/use-auth';
 
 export default function StudentDashboard() {
   const [posts, setPosts] = useState<Post[]>(mockPosts);
+  const { user } = useAuth();
 
   const handleLike = (postId: string) => {
     setPosts(currentPosts => 
@@ -41,6 +44,11 @@ export default function StudentDashboard() {
               </div>
             </CardHeader>
             <CardContent>
+              {post.imageUrl && (
+                <div className="relative aspect-video mb-4">
+                    <Image src={post.imageUrl} alt="Post image" fill className="rounded-md object-cover" />
+                </div>
+              )}
               <p className="text-sm text-foreground/90 whitespace-pre-wrap">{post.content}</p>
             </CardContent>
             <CardFooter className="flex flex-col items-start gap-4">
@@ -80,8 +88,8 @@ export default function StudentDashboard() {
                   </div>
                   <div className="flex w-full items-center gap-2">
                       <Avatar className="h-8 w-8 border">
-                          <AvatarImage src="https://picsum.photos/seed/user/40/40" alt="Current User" />
-                          <AvatarFallback>U</AvatarFallback>
+                          <AvatarImage src={user?.avatarUrl} alt={user?.name} />
+                          <AvatarFallback>{user?.name.charAt(0)}</AvatarFallback>
                       </Avatar>
                       <Textarea placeholder="Write a comment..." className="min-h-[40px] flex-1" />
                       <Button>Post</Button>

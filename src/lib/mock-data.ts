@@ -6,6 +6,7 @@ export type Post = {
   };
   content: string;
   timestamp: string;
+  imageUrl?: string;
   reactions: {
     likes: number;
     comments: Comment[];
@@ -51,6 +52,7 @@ export const mockPosts: Post[] = [
     },
     content: 'Great news! We have a guest lecture next Monday by Dr. Alan Grant from the University of Montana. He will be speaking about his recent findings in paleontology. The lecture will be in Hall C at 11 AM. Attendance is highly recommended.',
     timestamp: '2023-10-20T14:30:00Z',
+    imageUrl: 'https://picsum.photos/seed/post2-img/600/400',
     reactions: {
       likes: 38,
       comments: [
