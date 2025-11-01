@@ -12,17 +12,28 @@ const GoogleIcon = (props: React.SVGProps<SVGSVGElement>) => (
 
 export default function LoginPage() {
   const loginImage = PlaceHolderImages.find(p => p.id === 'login-hero');
-  const { login } = useAuth();
+  const { signInWithGoogle, user } = useAuth();
   const router = useRouter();
 
-  const handleLogin = (role: UserRole) => {
-    login(role);
-    if (role === UserRole.ADMIN) {
-      router.push('/dashboard/admin');
-    } else {
-      router.push('/dashboard/student');
+  const handleLogin = async () => {
+    try {
+      await signInWithGoogle();
+      // The redirect is handled by the AuthProvider now
+    } catch (error) {
+      console.error("Login failed:", error);
+      // Optionally, show an error message to the user
     }
   };
+  
+  React.useEffect(() => {
+    if (user) {
+      if (user.role === UserRole.ADMIN) {
+        router.push('/dashboard/admin');
+      } else {
+        router.push('/dashboard/student');
+      }
+    }
+  }, [user, router]);
 
   return (
     <div className="w-full lg:grid lg:min-h-screen lg:grid-cols-2 xl:min-h-screen">
@@ -35,21 +46,10 @@ export default function LoginPage() {
             </p>
           </div>
           <div className="grid gap-4">
-            <Button variant="outline" className="w-full">
+            <Button variant="outline" className="w-full" onClick={handleLogin}>
               <GoogleIcon className="mr-2 h-4 w-4" />
               Sign in with Google
             </Button>
-          </div>
-          <div className="mt-4 text-center text-sm">
-            <p className="text-muted-foreground mb-2">For demonstration purposes:</p>
-            <div className="flex gap-4 justify-center">
-              <Button variant="link" onClick={() => handleLogin(UserRole.STUDENT)}>
-                Login as Student
-              </Button>
-              <Button variant="link" onClick={() => handleLogin(UserRole.ADMIN)}>
-                Login as Admin
-              </Button>
-            </div>
           </div>
         </div>
       </div>

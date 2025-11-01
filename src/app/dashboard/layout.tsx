@@ -58,10 +58,18 @@ const navItems = {
 export default function DashboardLayout({ children }: PropsWithChildren) {
     const pathname = usePathname();
     const isMobile = useIsMobile();
-    const { user, logout } = useAuth();
+    const { user, logout, loading } = useAuth();
 
-    const availableNavItems = user ? navItems[user.role] : [];
-    const allNavItemsForTitle = [...navItems[UserRole.STUDENT], ...navItems[UserRole.ADMIN]];
+    if (loading) {
+        return <div>Loading...</div>;
+    }
+    
+    if (!user) {
+        return null; // Or a redirect component
+    }
+
+    const availableNavItems = navItems[user.role] || [];
+    const allNavItemsForTitle = [...(navItems[UserRole.STUDENT] || []), ...(navItems[UserRole.ADMIN] || [])];
     const pageTitle = allNavItemsForTitle.find(item => pathname.startsWith(item.href))?.label ?? 'Dashboard';
 
   return (
