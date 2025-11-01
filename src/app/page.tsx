@@ -1,32 +1,77 @@
 "use client";
 
-import * as React from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
 import { useAuth, UserRole } from '@/hooks/use-auth';
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { useToast } from '@/hooks/use-toast';
 
-const GoogleIcon = (props: React.SVGProps<SVGSVGElement>) => (
-    <svg role="img" viewBox="0 0 24 24" {...props} xmlns="http://www.w3.org/2000/svg"><path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-5.107 2.4-4.32 0-7.787-3.573-7.787-7.92s3.467-7.92 7.787-7.92c2.4 0 3.973 1.027 4.853 1.867l2.64-2.587C18.427 3.04 15.947 2 12.48 2 7.1 2 3.04 6.133 3.04 11.4s4.06 9.4 9.44 9.4c2.827 0 5.107-.907 6.827-2.613 1.76-1.707 2.64-4.053 2.64-6.613 0-.64-.053-1.227-.16-1.787H12.48z" fill="currentColor"/></svg>
-);
+const loginSchema = z.object({
+  email: z.string().email({ message: 'Invalid email address.' }),
+  password: z.string().min(6, { message: 'Password must be at least 6 characters.' }),
+});
 
 export default function LoginPage() {
   const loginImage = PlaceHolderImages.find(p => p.id === 'login-hero');
-  const { signInWithGoogle, user } = useAuth();
+  const { user, signIn, signUp } = useAuth();
   const router = useRouter();
+  const { toast } = useToast();
+  const [loading, setLoading] = useState(false);
 
-  const handleLogin = async () => {
+  const form = useForm<z.infer<typeof loginSchema>>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: {
+      email: '',
+      password: '',
+    },
+  });
+
+  const handleSignIn = async (values: z.infer<typeof loginSchema>) => {
+    setLoading(true);
     try {
-      await signInWithGoogle();
-      // The redirect is handled by the AuthProvider now
-    } catch (error) {
-      console.error("Login failed:", error);
-      // Optionally, show an error message to the user
+      await signIn(values.email, values.password);
+    } catch (error: any) {
+      toast({
+        variant: "destructive",
+        title: "Sign in failed",
+        description: error.message,
+      });
+    } finally {
+      setLoading(false);
     }
   };
-  
-  React.useEffect(() => {
+
+  const handleSignUp = async (values: z.infer<typeof loginSchema>) => {
+    setLoading(true);
+    try {
+      await signUp(values.email, values.password);
+    } catch (error: any) {
+      toast({
+        variant: "destructive",
+        title: "Sign up failed",
+        description: error.message,
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     if (user) {
       if (user.role === UserRole.ADMIN) {
         router.push('/dashboard/admin');
@@ -43,15 +88,51 @@ export default function LoginPage() {
           <div className="grid gap-2 text-center">
             <h1 className="text-3xl font-bold font-headline">Institute Connect</h1>
             <p className="text-balance text-muted-foreground">
-              Sign in to access announcements, resources, and more.
+              Sign in or create an account to continue
             </p>
           </div>
-          <div className="grid gap-4">
-            <Button variant="outline" className="w-full" onClick={handleLogin}>
-              <GoogleIcon className="mr-2 h-4 w-4" />
-              Sign in with Google
-            </Button>
-          </div>
+          <Form {...form}>
+            <form className="grid gap-4">
+              <FormField
+                control={form.control}
+                name="email"
+                render={({ field }) => (
+                  <FormItem className="grid gap-2">
+                    <FormLabel>Email</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="name@example.com"
+                        {...field}
+                        disabled={loading}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="password"
+                render={({ field }) => (
+                  <FormItem className="grid gap-2">
+                    <FormLabel>Password</FormLabel>
+                    <FormControl>
+                      <Input type="password" {...field} disabled={loading} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <div className="grid grid-cols-2 gap-4">
+                <Button onClick={form.handleSubmit(handleSignIn)} disabled={loading} className="w-full">
+                  {loading ? 'Signing In...' : 'Sign In'}
+                </Button>
+                <Button onClick={form.handleSubmit(handleSignUp)} variant="outline" disabled={loading} className="w-full">
+                  {loading ? 'Signing Up...' : 'Sign Up'}
+                </Button>
+              </div>
+            </form>
+          </Form>
         </div>
       </div>
       <div className="hidden bg-muted lg:block">
