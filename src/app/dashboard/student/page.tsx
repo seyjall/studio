@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { formatDistanceToNow } from 'date-fns';
 import { Heart, MessageSquare } from 'lucide-react';
 import Image from 'next/image';
@@ -10,6 +10,10 @@ import {
   serverTimestamp,
   query,
   orderBy,
+  doc,
+  getDoc,
+  getDocs,
+  where,
 } from 'firebase/firestore';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -36,7 +40,7 @@ export interface Reaction {
   type: 'like' | 'comment';
   comment?: string;
   createdAt: any; // Firestore Timestamp
-  author: AppUser; // Populated client-side
+  author?: AppUser; // Populated client-side
 }
 
 export interface Content {
@@ -46,21 +50,85 @@ export interface Content {
   body: string;
   imageUrl?: string;
   createdAt: any; // Firestore Timestamp
-  author: PostAuthor; // Populated client-side
+  author?: PostAuthor; // Populated client-side
   reactions?: Reaction[]; // Populated client-side
 }
+
+const useUsers = () => {
+    const { firestore } = useFirebase();
+    const [users, setUsers] = useState<Record<string, AppUser>>({});
+    const [isLoading, setIsLoading] = useState(true);
+
+    const usersQuery = useMemoFirebase(() => {
+        if (!firestore) return null;
+        return collection(firestore, 'users');
+    }, [firestore]);
+
+    const { data: userList } = useCollection<AppUser>(usersQuery);
+
+    useEffect(() => {
+        if (userList) {
+            const userMap = userList.reduce((acc, user) => {
+                acc[user.id] = user;
+                return acc;
+            }, {} as Record<string, AppUser>);
+            setUsers(userMap);
+            setIsLoading(false);
+        }
+    }, [userList]);
+
+    return { users, isLoading };
+}
+
+
+const useContent = () => {
+    const { firestore } = useFirebase();
+    const [posts, setPosts] = useState<Content[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+
+    const contentQuery = useMemoFirebase(() => {
+        if (!firestore) return null;
+        return query(collection(firestore, 'content'), orderBy('createdAt', 'desc'));
+    }, [firestore]);
+
+    const { data: rawPosts } = useCollection<Content>(contentQuery);
+
+    useEffect(() => {
+        if (!rawPosts || !firestore) return;
+
+        const fetchAuthors = async () => {
+            const postsWithAuthors = await Promise.all(
+                rawPosts.map(async (post) => {
+                    if (!post.adminId) return post;
+                    try {
+                        const authorRef = doc(firestore, 'users', post.adminId);
+                        const authorSnap = await getDoc(authorRef);
+                        if (authorSnap.exists()) {
+                            return { ...post, author: authorSnap.data() as PostAuthor };
+                        }
+                    } catch (e) {
+                        console.error("Error fetching author for post", post.id, e);
+                    }
+                    return post; // Return post even if author fetch fails
+                })
+            );
+            setPosts(postsWithAuthors);
+            setIsLoading(false);
+        };
+
+        fetchAuthors();
+    }, [rawPosts, firestore]);
+
+    return { posts, isLoading };
+};
 
 
 export default function StudentDashboard() {
   const { user } = useAuth();
   const { firestore } = useFirebase();
+  const { posts, isLoading: postsLoading } = useContent();
+  const { users, isLoading: usersLoading } = useUsers();
 
-  const contentQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
-    return query(collection(firestore, 'content'), orderBy('createdAt', 'desc'));
-  }, [firestore]);
-
-  const { data: posts, isLoading: postsLoading } = useCollection<Content>(contentQuery);
   const [newComments, setNewComments] = useState<{ [key: string]: string }>({});
 
   const handlePostComment = async (postId: string) => {
@@ -80,26 +148,35 @@ export default function StudentDashboard() {
       setNewComments(prev => ({ ...prev, [postId]: '' }));
     } catch (error) {
       console.error("Error posting comment: ", error);
-      // Optionally: show a toast notification for the error
     }
   };
 
   const handleLike = async (postId: string) => {
     if (!firestore || !user) return;
     try {
-        await addDoc(collection(firestore, `content/${postId}/reactions`), {
-            studentId: user.uid,
-            contentId: postId,
-            type: 'like',
-            createdAt: serverTimestamp(),
-        });
+        const reactionsRef = collection(firestore, `content/${postId}/reactions`);
+        // Simple check to prevent duplicate likes from the same user.
+        // A more robust solution might use a subcollection of likes per user.
+        const q = query(reactionsRef, where("studentId", "==", user.uid), where("type", "==", "like"));
+        const existingLikes = await getDocs(q);
+
+        if (existingLikes.empty) {
+            await addDoc(reactionsRef, {
+                studentId: user.uid,
+                contentId: postId,
+                type: 'like',
+                createdAt: serverTimestamp(),
+            });
+        } else {
+            console.log("User has already liked this post.");
+        }
     } catch (error) {
         console.error("Error liking post: ", error);
     }
   };
 
 
-  if (postsLoading) {
+  if (postsLoading || usersLoading) {
     return <div>Loading posts...</div>
   }
 
@@ -110,6 +187,7 @@ export default function StudentDashboard() {
           key={post.id} 
           post={post} 
           user={user} 
+          users={users}
           onLike={handleLike} 
           onComment={handlePostComment}
           commentText={newComments[post.id] || ''}
@@ -123,13 +201,14 @@ export default function StudentDashboard() {
 interface PostCardProps {
   post: Content;
   user: AppUser | null;
+  users: Record<string, AppUser>;
   onLike: (postId: string) => void;
   onComment: (postId: string) => void;
   commentText: string;
   onCommentChange: (text: string) => void;
 }
 
-function PostCard({ post, user, onLike, onComment, commentText, onCommentChange }: PostCardProps) {
+function PostCard({ post, user, users, onLike, onComment, commentText, onCommentChange }: PostCardProps) {
     const { firestore } = useFirebase();
     
     const reactionsQuery = useMemoFirebase(() => {
@@ -137,20 +216,13 @@ function PostCard({ post, user, onLike, onComment, commentText, onCommentChange 
         return query(collection(firestore, `content/${post.id}/reactions`), orderBy('createdAt', 'asc'));
     }, [firestore, post.id]);
 
-    const { data: reactions } = useCollection<Reaction>(reactionsQuery);
+    const { data: reactions, isLoading: reactionsLoading } = useCollection<Reaction>(reactionsQuery);
 
     const likes = reactions?.filter(r => r.type === 'like').length ?? 0;
     const comments = reactions?.filter(r => r.type === 'comment') ?? [];
 
-    // This is a placeholder for author details. In a real app, you'd fetch this.
-    const getCommentAuthor = (studentId: string): AppUser => {
-        return { 
-            uid: studentId, 
-            name: 'Student', 
-            email: 'student@example.com', 
-            role: 'student' as any, 
-            avatarUrl: `https://picsum.photos/seed/${studentId}/40/40`
-        };
+    const getCommentAuthor = (studentId: string): AppUser | undefined => {
+        return users[studentId];
     };
 
     return (
@@ -196,8 +268,9 @@ function PostCard({ post, user, onLike, onComment, commentText, onCommentChange 
               <CollapsibleContent className="w-full space-y-4 pt-4">
                   <Separator />
                   <div className="space-y-4">
-                      {comments.map(comment => {
+                      {reactionsLoading ? <p>Loading comments...</p> : comments.map(comment => {
                           const author = getCommentAuthor(comment.studentId);
+                          if (!author) return null;
                           return (
                               <div key={comment.id} className="flex items-start gap-4">
                                   <Avatar className="h-8 w-8 border">
