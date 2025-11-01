@@ -1,3 +1,4 @@
+
 'use client';
 
 import type { PropsWithChildren } from 'react';
@@ -57,7 +58,6 @@ const navItems = {
     ],
     [UserRole.ADMIN]: [
         { href: '/dashboard/admin', label: 'Admin Dashboard', icon: BarChart3 },
-        { href: '/dashboard/admin/users', label: 'User Management', icon: UserCog },
     ],
 };
 
@@ -186,3 +186,5 @@ export default function DashboardLayout({ children }: PropsWithChildren) {
     </SidebarProvider>
   );
 }
+
+    

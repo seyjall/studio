@@ -31,7 +31,6 @@ import { useFirebase, useCollection } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
 import { useMemoFirebase } from '@/firebase/provider';
 import type { Content, Reaction, PollVote } from '@/app/dashboard/student/page';
-import { Progress } from '@/components/ui/progress';
 
 function PostAnalyticsCard({ post }: { post: Content }) {
     const { firestore } = useFirebase();
@@ -46,69 +45,12 @@ function PostAnalyticsCard({ post }: { post: Content }) {
     const likes = useMemo(() => reactions?.filter(r => r.type === 'like').length ?? 0, [reactions]);
     const comments = useMemo(() => reactions?.filter(r => r.type === 'comment').length ?? 0, [reactions]);
 
-    // --- Polls (Votes) ---
-    const votesQuery = useMemoFirebase(() => {
-        if (!firestore || post.type !== 'poll') return null;
-        return collection(firestore, `content/${post.id}/votes`);
-    }, [firestore, post.id, post.type]);
-    const { data: votes, isLoading: votesLoading } = useCollection<PollVote>(votesQuery);
-
-    const totalVotes = votes?.length ?? 0;
-    const pollResults = useMemo(() => {
-        if (!post.options || !votes) return {};
-        const results: Record<string, number> = {};
-        post.options.forEach(option => results[option] = 0);
-        votes.forEach(vote => {
-            if (results[vote.option] !== undefined) {
-                results[vote.option]++;
-            }
-        });
-        return results;
-    }, [post.options, votes]);
-
-    const renderAnalytics = () => {
-        if (post.type === 'poll') {
-            return (
-                <div className="space-y-3">
-                    {post.options?.map((option, index) => {
-                        const votesForOption = pollResults[option] ?? 0;
-                        const percentage = totalVotes > 0 ? (votesForOption / totalVotes) * 100 : 0;
-                        return (
-                            <div key={index}>
-                                <div className="flex justify-between items-center mb-1 text-sm">
-                                    <span className="font-medium">{option}</span>
-                                    <span className="text-muted-foreground">{votesForOption} {votesForOption === 1 ? 'vote' : 'votes'} ({percentage.toFixed(0)}%)</span>
-                                </div>
-                                <Progress value={percentage} className="h-2" />
-                            </div>
-                        )
-                    })}
-                    <p className="text-sm text-muted-foreground text-right pt-2">Total Votes: {totalVotes}</p>
-                </div>
-            )
-        }
-        
-        return (
-             <div className="flex gap-6 text-sm">
-                <div className="flex items-center gap-2">
-                    <Heart className="h-4 w-4 text-muted-foreground" />
-                    <span>{likes} {likes === 1 ? 'Like' : 'Likes'}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                    <MessageSquare className="h-4 w-4 text-muted-foreground" />
-                    <span>{comments} {comments === 1 ? 'Comment' : 'Comments'}</span>
-                </div>
-            </div>
-        )
-    }
-
-
     return (
         <Card>
-            <CardHeader>
+            <CardHeader className="pb-4">
                 <div className="flex justify-between items-start">
                     <div>
-                        <CardTitle className="text-lg">{post.title}</CardTitle>
+                        <CardTitle className="text-base">{post.title}</CardTitle>
                         <CardDescription className="text-xs pt-1">
                             {post.createdAt ? format(post.createdAt.toDate(), 'MMM d, yyyy, h:mm a') : 'Just now'}
                         </CardDescription>
@@ -117,7 +59,18 @@ function PostAnalyticsCard({ post }: { post: Content }) {
                 </div>
             </CardHeader>
             <CardContent>
-                {reactionsLoading || votesLoading ? <p>Loading analytics...</p> : renderAnalytics()}
+                {reactionsLoading ? <p>Loading analytics...</p> : (
+                    <div className="flex gap-6 text-sm">
+                        <div className="flex items-center gap-2">
+                            <Heart className="h-4 w-4 text-muted-foreground" />
+                            <span>{likes} {likes === 1 ? 'Like' : 'Likes'}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <MessageSquare className="h-4 w-4 text-muted-foreground" />
+                            <span>{comments} {comments === 1 ? 'Comment' : 'Comments'}</span>
+                        </div>
+                    </div>
+                )}
             </CardContent>
         </Card>
     )
@@ -147,16 +100,6 @@ export default function AdminDashboard() {
   }, [firestore]);
 
   const { data: posts, isLoading: postsLoading } = useCollection<Content>(contentQuery);
-  
-  const reactionsQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
-    return query(collection(firestore, 'reactions'));
-  }, [firestore]);
-  const { data: allReactions } = useCollection<Reaction>(reactionsQuery);
-
-  const totalLikes = useMemo(() => allReactions?.filter(r => r.type === 'like').length ?? 0, [allReactions]);
-  const totalComments = useMemo(() => allReactions?.filter(r => r.type === 'comment').length ?? 0, [allReactions]);
-
 
   const handleImageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -270,8 +213,8 @@ export default function AdminDashboard() {
 
 
   return (
-    <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-      <div className="lg:col-span-2 space-y-6">
+    <div className="grid gap-6 md:grid-cols-3">
+      <div className="md:col-span-2 space-y-6">
         <Card>
           <CardHeader>
             <CardTitle>Create New Content</CardTitle>
@@ -378,53 +321,24 @@ export default function AdminDashboard() {
             </Tabs>
           </CardContent>
         </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Recent Content Analytics</CardTitle>
-            <CardDescription>Analytics for your most recent content.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {postsLoading && <p>Loading posts...</p>}
-            {!postsLoading && posts?.length === 0 && <p className="text-muted-foreground">No content created yet.</p>}
-            {posts?.map((post) => (
-              <PostAnalyticsCard key={post.id} post={post} />
-            ))}
-          </CardContent>
-        </Card>
       </div>
-
       <div className="space-y-6">
         <Card>
-          <CardHeader>
-            <CardTitle>Engagement Overview</CardTitle>
-            <CardDescription>Statistics for all content.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-4 text-center">
-             {postsLoading ? <p>Loading stats...</p> : (
-                <>
-                    <div>
-                        <p className="text-2xl font-bold">{posts?.length ?? 0}</p>
-                        <p className="text-sm text-muted-foreground">Total Posts</p>
-                    </div>
-                     <div>
-                        <p className="text-2xl font-bold">{totalLikes + totalComments}</p>
-                        <p className="text-sm text-muted-foreground">Total Reactions</p>
-                    </div>
-                     <div>
-                        <p className="text-2xl font-bold">{totalLikes}</p>
-                        <p className="text-sm text-muted-foreground">Total Likes</p>
-                    </div>
-                     <div>
-                        <p className="text-2xl font-bold">{totalComments}</p>
-                        <p className="text-sm text-muted-foreground">Total Comments</p>
-                    </div>
-                </>
-             )}
-          </CardContent>
+            <CardHeader>
+                <CardTitle>Recent Content Analytics</CardTitle>
+                <CardDescription>A basic overview of your recent posts.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                {postsLoading && <p>Loading posts...</p>}
+                {!postsLoading && posts?.length === 0 && <p className="text-muted-foreground">No content created yet.</p>}
+                {posts?.slice(0, 5).map((post) => (
+                    <PostAnalyticsCard key={post.id} post={post} />
+                ))}
+            </CardContent>
         </Card>
       </div>
     </div>
   );
 }
+
     
