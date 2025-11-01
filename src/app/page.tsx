@@ -8,7 +8,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
 import { useAuth, UserRole } from '@/hooks/use-auth';
 import {
@@ -20,6 +19,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { useToast } from '@/hooks/use-toast';
+import { BookUser } from 'lucide-react';
 
 const loginSchema = z.object({
   email: z.string().email({ message: 'Invalid email address.' }),
@@ -82,13 +82,16 @@ export default function LoginPage() {
   }, [user, router]);
 
   return (
-    <div className="w-full lg:grid lg:min-h-screen lg:grid-cols-2 xl:min-h-screen">
-      <div className="flex items-center justify-center py-12">
-        <div className="mx-auto grid w-[350px] gap-6">
-          <div className="grid gap-2 text-center">
-            <h1 className="text-3xl font-bold font-headline">Institute Connect</h1>
+    <div className="w-full min-h-screen lg:grid lg:grid-cols-2">
+      <div className="flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto grid w-[380px] gap-8">
+          <div className="grid gap-4 text-center">
+            <div className="flex justify-center items-center gap-3">
+              <BookUser className="h-8 w-8 text-primary" />
+              <h1 className="text-4xl font-headline font-bold text-primary">Institute Connect</h1>
+            </div>
             <p className="text-balance text-muted-foreground">
-              Sign in or create an account to continue
+              Your academic community awaits. Sign in or create an account.
             </p>
           </div>
           <Form {...form}>
@@ -123,7 +126,7 @@ export default function LoginPage() {
                   </FormItem>
                 )}
               />
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-4 mt-4">
                 <Button onClick={form.handleSubmit(handleSignIn)} disabled={loading} className="w-full">
                   {loading ? 'Signing In...' : 'Sign In'}
                 </Button>
@@ -135,15 +138,14 @@ export default function LoginPage() {
           </Form>
         </div>
       </div>
-      <div className="hidden bg-muted lg:block">
+      <div className="hidden bg-muted lg:block relative">
         {loginImage && (
           <Image
             src={loginImage.imageUrl}
             alt={loginImage.description}
             data-ai-hint={loginImage.imageHint}
-            width={1200}
-            height={1800}
-            className="h-full w-full object-cover"
+            fill
+            className="object-cover"
             priority
           />
         )}
