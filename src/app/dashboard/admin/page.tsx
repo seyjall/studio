@@ -1,8 +1,8 @@
 
 "use client";
 
-import { useState } from 'react';
-import { Send, Plus, X, BarChart2, Link2 } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { Send, Plus, X, BarChart2, Link2, Heart, MessageSquare } from 'lucide-react';
 import { format } from 'date-fns';
 import Image from 'next/image';
 import {
@@ -11,7 +11,6 @@ import {
   serverTimestamp,
   query,
   orderBy,
-  Timestamp,
 } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
@@ -19,6 +18,7 @@ import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
@@ -30,7 +30,99 @@ import { useAuth } from '@/hooks/use-auth';
 import { useFirebase, useCollection } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
 import { useMemoFirebase } from '@/firebase/provider';
-import type { Content, Reaction } from '@/app/dashboard/student/page';
+import type { Content, Reaction, PollVote } from '@/app/dashboard/student/page';
+import { Progress } from '@/components/ui/progress';
+
+function PostAnalyticsCard({ post }: { post: Content }) {
+    const { firestore } = useFirebase();
+
+    // --- Reactions (Likes/Comments) ---
+    const reactionsQuery = useMemoFirebase(() => {
+        if (!firestore) return null;
+        return query(collection(firestore, `content/${post.id}/reactions`), orderBy('createdAt', 'desc'));
+    }, [firestore, post.id]);
+    const { data: reactions, isLoading: reactionsLoading } = useCollection<Reaction>(reactionsQuery);
+
+    const likes = useMemo(() => reactions?.filter(r => r.type === 'like').length ?? 0, [reactions]);
+    const comments = useMemo(() => reactions?.filter(r => r.type === 'comment').length ?? 0, [reactions]);
+
+    // --- Polls (Votes) ---
+    const votesQuery = useMemoFirebase(() => {
+        if (!firestore || post.type !== 'poll') return null;
+        return collection(firestore, `content/${post.id}/votes`);
+    }, [firestore, post.id, post.type]);
+    const { data: votes, isLoading: votesLoading } = useCollection<PollVote>(votesQuery);
+
+    const totalVotes = votes?.length ?? 0;
+    const pollResults = useMemo(() => {
+        if (!post.options || !votes) return {};
+        const results: Record<string, number> = {};
+        post.options.forEach(option => results[option] = 0);
+        votes.forEach(vote => {
+            if (results[vote.option] !== undefined) {
+                results[vote.option]++;
+            }
+        });
+        return results;
+    }, [post.options, votes]);
+
+    const renderAnalytics = () => {
+        if (post.type === 'poll') {
+            return (
+                <div className="space-y-3">
+                    {post.options?.map((option, index) => {
+                        const votesForOption = pollResults[option] ?? 0;
+                        const percentage = totalVotes > 0 ? (votesForOption / totalVotes) * 100 : 0;
+                        return (
+                            <div key={index}>
+                                <div className="flex justify-between items-center mb-1 text-sm">
+                                    <span className="font-medium">{option}</span>
+                                    <span className="text-muted-foreground">{votesForOption} {votesForOption === 1 ? 'vote' : 'votes'} ({percentage.toFixed(0)}%)</span>
+                                </div>
+                                <Progress value={percentage} className="h-2" />
+                            </div>
+                        )
+                    })}
+                    <p className="text-sm text-muted-foreground text-right pt-2">Total Votes: {totalVotes}</p>
+                </div>
+            )
+        }
+        
+        return (
+             <div className="flex gap-6 text-sm">
+                <div className="flex items-center gap-2">
+                    <Heart className="h-4 w-4 text-muted-foreground" />
+                    <span>{likes} {likes === 1 ? 'Like' : 'Likes'}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                    <MessageSquare className="h-4 w-4 text-muted-foreground" />
+                    <span>{comments} {comments === 1 ? 'Comment' : 'Comments'}</span>
+                </div>
+            </div>
+        )
+    }
+
+
+    return (
+        <Card>
+            <CardHeader>
+                <div className="flex justify-between items-start">
+                    <div>
+                        <CardTitle className="text-lg">{post.title}</CardTitle>
+                        <CardDescription className="text-xs pt-1">
+                            {post.createdAt ? format(post.createdAt.toDate(), 'MMM d, yyyy, h:mm a') : 'Just now'}
+                        </CardDescription>
+                    </div>
+                    <span className="capitalize font-medium text-xs py-1 px-2 rounded-md bg-muted text-muted-foreground">{post.type}</span>
+                </div>
+            </CardHeader>
+            <CardContent>
+                {reactionsLoading || votesLoading ? <p>Loading analytics...</p> : renderAnalytics()}
+            </CardContent>
+        </Card>
+    )
+}
+
 
 export default function AdminDashboard() {
   const { user } = useAuth();
@@ -55,6 +147,16 @@ export default function AdminDashboard() {
   }, [firestore]);
 
   const { data: posts, isLoading: postsLoading } = useCollection<Content>(contentQuery);
+  
+  const reactionsQuery = useMemoFirebase(() => {
+    if (!firestore) return null;
+    return query(collection(firestore, 'reactions'));
+  }, [firestore]);
+  const { data: allReactions } = useCollection<Reaction>(reactionsQuery);
+
+  const totalLikes = useMemo(() => allReactions?.filter(r => r.type === 'like').length ?? 0, [allReactions]);
+  const totalComments = useMemo(() => allReactions?.filter(r => r.type === 'comment').length ?? 0, [allReactions]);
+
 
   const handleImageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -90,7 +192,7 @@ export default function AdminDashboard() {
       return;
     }
 
-    let docData: Omit<Content, 'id' | 'createdAt'> & { createdAt: any } = {
+    let docData: Omit<Content, 'id' | 'createdAt' | 'author' | 'reactions' | 'votes'> & { createdAt: any } = {
         adminId: user.uid,
         title: title.trim(),
         type: activeTab as 'announcement' | 'poll' | 'form',
@@ -231,15 +333,17 @@ export default function AdminDashboard() {
                                     onChange={(e) => handlePollOptionChange(index, e.target.value)}
                                     disabled={isPosting}
                                 />
-                                <Button 
-                                    type="button" 
-                                    variant="ghost" 
-                                    size="icon" 
-                                    onClick={() => removePollOption(index)} 
-                                    disabled={pollOptions.length <= 2 || isPosting}
-                                >
-                                    <X className="h-4 w-4"/>
-                                </Button>
+                                {pollOptions.length > 2 && (
+                                    <Button 
+                                        type="button" 
+                                        variant="ghost" 
+                                        size="icon" 
+                                        onClick={() => removePollOption(index)} 
+                                        disabled={isPosting}
+                                    >
+                                        <X className="h-4 w-4"/>
+                                    </Button>
+                                )}
                             </div>
                         ))}
                     </div>
@@ -277,26 +381,14 @@ export default function AdminDashboard() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Recent Content</CardTitle>
-            <CardDescription>A list of your most recent announcements, polls, and forms.</CardDescription>
+            <CardTitle>Recent Content Analytics</CardTitle>
+            <CardDescription>Analytics for your most recent content.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {postsLoading && <p>Loading posts...</p>}
             {!postsLoading && posts?.length === 0 && <p className="text-muted-foreground">No content created yet.</p>}
-            {posts?.slice(0, 3).map((post, index) => (
-              <div key={post.id}>
-                <div className="grid gap-2">
-                   <div>
-                      <p className="font-semibold">{post.title}</p>
-                      <p className="text-sm text-muted-foreground">{post.body ? post.body.substring(0, 100) + (post.body.length > 100 ? '...' : '') : `A ${post.type} has been posted.`}</p>
-                   </div>
-                  <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                    <span>{post.createdAt ? format(post.createdAt.toDate(), 'MMM d, yyyy') : 'Just now'}</span>
-                    <span className="capitalize font-medium py-1 px-2 rounded-md bg-muted">{post.type}</span>
-                  </div>
-                </div>
-                {index < (posts.length > 3 ? 2 : posts.length -1) && <Separator className="my-4" />}
-              </div>
+            {posts?.map((post) => (
+              <PostAnalyticsCard key={post.id} post={post} />
             ))}
           </CardContent>
         </Card>
@@ -313,7 +405,19 @@ export default function AdminDashboard() {
                 <>
                     <div>
                         <p className="text-2xl font-bold">{posts?.length ?? 0}</p>
-                        <p className="text-sm text-muted-foreground">Total Content</p>
+                        <p className="text-sm text-muted-foreground">Total Posts</p>
+                    </div>
+                     <div>
+                        <p className="text-2xl font-bold">{totalLikes + totalComments}</p>
+                        <p className="text-sm text-muted-foreground">Total Reactions</p>
+                    </div>
+                     <div>
+                        <p className="text-2xl font-bold">{totalLikes}</p>
+                        <p className="text-sm text-muted-foreground">Total Likes</p>
+                    </div>
+                     <div>
+                        <p className="text-2xl font-bold">{totalComments}</p>
+                        <p className="text-sm text-muted-foreground">Total Comments</p>
                     </div>
                 </>
              )}
@@ -323,5 +427,4 @@ export default function AdminDashboard() {
     </div>
   );
 }
-
     
