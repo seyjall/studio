@@ -37,7 +37,7 @@ function PostAnalyticsCard({ post }: { post: Content }) {
 
     // --- Reactions (Likes/Comments) ---
     const reactionsQuery = useMemoFirebase(() => {
-        if (!firestore) return null;
+        if (!firestore || !post.id) return null; // FIX: Ensure post.id exists
         return query(collection(firestore, `content/${post.id}/reactions`), orderBy('createdAt', 'desc'));
     }, [firestore, post.id]);
     const { data: reactions, isLoading: reactionsLoading } = useCollection<Reaction>(reactionsQuery);
@@ -340,5 +340,3 @@ export default function AdminDashboard() {
     </div>
   );
 }
-
-    
