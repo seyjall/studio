@@ -15,7 +15,8 @@ import {
   getDoc,
   getDocs,
   where,
-  Timestamp
+  Timestamp,
+  limit
 } from 'firebase/firestore';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -27,7 +28,7 @@ import { Separator } from '@/components/ui/separator';
 import { useAuth as useAppAuth, type AppUser } from '@/hooks/use-auth';
 import { useCollection, useFirebase } from '@/firebase';
 import { useMemoFirebase } from '@/firebase/provider';
-import { setDocumentNonBlocking, addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { useToast } from '@/hooks/use-toast';
 
 // Define more specific types based on backend.json
@@ -149,7 +150,7 @@ export default function StudentDashboard() {
     });
 
     setNewComments(prev => ({ ...prev, [postId]: '' }));
-    toast({ title: "Comment posted!" });
+    toast({ title: "Comment posted!", description: `Your comment on the post has been submitted.` });
   };
 
   const handleLike = async (postId: string) => {
@@ -166,9 +167,9 @@ export default function StudentDashboard() {
                 type: 'like',
                 createdAt: serverTimestamp(),
             });
-            toast({ title: "Post liked!" });
+            toast({ title: "Post liked!", description: "You've successfully liked the post." });
         } else {
-            toast({ title: "You've already liked this post."});
+            toast({ title: "Already Liked", description: "You've already liked this post."});
         }
     } catch (error: any) {
         console.error("Error liking post: ", error);
@@ -217,13 +218,21 @@ function PostCard({ post, user, onLike, onComment, commentText, onCommentChange 
     
     const reactionsQuery = useMemoFirebase(() => {
         if (!firestore) return null;
-        return query(collection(firestore, `content/${post.id}/reactions`), orderBy('createdAt', 'asc'));
+        return query(collection(firestore, `content/${post.id}/reactions`), orderBy('createdAt', 'desc'));
     }, [firestore, post.id]);
 
     const { data: reactions, isLoading: reactionsLoading } = useCollection<Reaction>(reactionsQuery);
 
     const likes = reactions?.filter(r => r.type === 'like').length ?? 0;
-    const comments = reactions?.filter(r => r.type === 'comment') ?? [];
+    const allComments = reactions?.filter(r => r.type === 'comment') ?? [];
+    
+    // Sort comments ascending for display, but only take the last 3 from the descending query
+    const comments = useMemo(() => {
+        return allComments.slice(0, 3).sort((a, b) => a.createdAt.toMillis() - b.createdAt.toMillis());
+    }, [allComments]);
+    
+    const totalComments = allComments.length;
+
 
     useEffect(() => {
         if (comments.length > 0) {
@@ -265,7 +274,7 @@ function PostCard({ post, user, onLike, onComment, commentText, onCommentChange 
             <CardFooter className="flex flex-col items-start gap-4">
               <div className="flex justify-between w-full text-sm text-muted-foreground">
                 <span>{likes} {likes === 1 ? 'Like' : 'Likes'}</span>
-                <span>{comments.length} {comments.length === 1 ? 'Comment' : 'Comments'}</span>
+                <span>{totalComments} {totalComments === 1 ? 'Comment' : 'Comments'}</span>
               </div>
               <Separator />
               <div className="grid grid-cols-2 w-full gap-2">
@@ -273,7 +282,7 @@ function PostCard({ post, user, onLike, onComment, commentText, onCommentChange 
                   <Heart className="mr-2 h-4 w-4" /> Like
                 </Button>
                 <CollapsibleTrigger asChild>
-                  <Button variant="ghost" className="w-full" disabled={comments.length === 0 && !user}>
+                  <Button variant="ghost" className="w-full" disabled={totalComments === 0 && !user}>
                       <MessageSquare className="mr-2 h-4 w-4" /> Comment
                   </Button>
                 </CollapsibleTrigger>
@@ -281,7 +290,9 @@ function PostCard({ post, user, onLike, onComment, commentText, onCommentChange 
               <CollapsibleContent className="w-full space-y-4 pt-4">
                   <Separator />
                   <div className="space-y-4">
-                      {reactionsLoading ? <p className="text-sm text-muted-foreground">Loading comments...</p> : comments.map(comment => {
+                      {reactionsLoading ? <p className="text-sm text-muted-foreground">Loading comments...</p> 
+                      : comments.length === 0 ? <p className="text-sm text-muted-foreground">No comments yet.</p>
+                      : comments.map(comment => {
                           const author = getCommentAuthor(comment.studentId);
                           if (!author) return <div key={comment.id} className="flex items-start gap-4"><div className="text-sm text-muted-foreground">Loading comment...</div></div>;
                           return (
@@ -302,6 +313,11 @@ function PostCard({ post, user, onLike, onComment, commentText, onCommentChange 
                               </div>
                           )
                       })}
+                      { totalComments > 3 && (
+                          <p className="text-sm text-muted-foreground text-center">
+                              View all {totalComments} comments
+                          </p>
+                      )}
                   </div>
                   {user && (
                     <div className="flex w-full items-center gap-2 pt-4">
