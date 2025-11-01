@@ -34,12 +34,13 @@ service cloud.firestore {
     }
 
     match /content/{contentId} {
-      allow read: if isStudent() || isAdmin();
-      allow write: if isAdmin();
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin();
+      allow delete: if isAdmin();
     }
 
     match /content/{contentId}/reactions/{reactionId} {
-      allow read: if isStudent() || isAdmin();
+      allow read: if isSignedIn();
       allow create: if isStudent() && request.resource.data.studentId == request.auth.uid;
       // Users can only update/delete their own reactions.
       allow update, delete: if isStudent() && resource.data.studentId == request.auth.uid;

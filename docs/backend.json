@@ -59,6 +59,11 @@
           "type": "string",
           "description": "The main text/body of the content."
         },
+        "imageUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Optional URL for an image associated with the content."
+        },
         "createdAt": {
           "type": "string",
           "description": "Timestamp indicating when the content was created.",
