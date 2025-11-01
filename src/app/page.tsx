@@ -145,7 +145,7 @@ export default function LoginPage() {
             alt={loginImage.description}
             data-ai-hint={loginImage.imageHint}
             fill
-            className="object-cover"
+            className="object-cover dark:brightness-[0.7]"
             priority
           />
         )}
