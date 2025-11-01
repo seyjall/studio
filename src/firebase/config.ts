@@ -6,10 +6,10 @@ import { FirebaseOptions } from 'firebase/app';
 // for the application to connect to Firebase services.
 // You can get this from the Firebase console.
 export const firebaseConfig: FirebaseOptions = {
-  // apiKey: "your-api-key",
-  // authDomain: "your-auth-domain",
-  // projectId: "your-project-id",
-  // storageBucket: "your-storage-bucket",
-  // messagingSenderId: "your-messaging-sender-id",
-  // appId: "your-app-id"
+  "projectId": "studio-3976567368-b1986",
+  "appId": "1:781552625945:web:0c6070267f0ddd926e7d88",
+  "apiKey": "AIzaSyAvzT1JY_IMoYK32Ywqun58PcT-f53zF2o",
+  "authDomain": "studio-3976567368-b1986.firebaseapp.com",
+  "measurementId": "",
+  "messagingSenderId": "781552625945"
 };
