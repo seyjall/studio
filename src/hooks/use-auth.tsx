@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, ReactNode, useEffect } from 'react';
+import React, { createContext, useContext, useState, ReactNode, useEffect, Dispatch, SetStateAction } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { 
   onAuthStateChanged, 
@@ -27,6 +27,7 @@ export interface AppUser {
 
 interface AuthContextType {
   user: AppUser | null;
+  setUser: Dispatch<SetStateAction<AppUser | null>>;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string) => Promise<void>;
@@ -134,7 +135,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, signIn, signUp, logout }}>
+    <AuthContext.Provider value={{ user, setUser, loading, signIn, signUp, logout }}>
       {loading ? <div>Loading...</div> : children}
     </AuthContext.Provider>
   );

@@ -74,7 +74,11 @@ export default function DashboardLayout({ children }: PropsWithChildren) {
 
     const availableNavItems = navItems[user.role] || [];
     const allNavItemsForTitle = [...(navItems[UserRole.STUDENT] || []), ...(navItems[UserRole.ADMIN] || [])];
-    const pageTitle = allNavItemsForTitle.find(item => pathname.startsWith(item.href))?.label ?? 'Dashboard';
+    let pageTitle = allNavItemsForTitle.find(item => pathname.startsWith(item.href))?.label ?? 'Dashboard';
+    if (pathname === '/dashboard/settings') {
+        pageTitle = 'Settings';
+    }
+
 
   return (
     <SidebarProvider>
@@ -99,10 +103,12 @@ export default function DashboardLayout({ children }: PropsWithChildren) {
         <SidebarFooter>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton tooltip="Settings">
-                <Settings />
-                <span>Settings</span>
-              </SidebarMenuButton>
+                <SidebarMenuButton asChild isActive={pathname === '/dashboard/settings'} tooltip="Settings">
+                    <Link href="/dashboard/settings">
+                        <Settings />
+                        <span>Settings</span>
+                    </Link>
+                </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>
@@ -160,8 +166,9 @@ export default function DashboardLayout({ children }: PropsWithChildren) {
             <DropdownMenuContent align="end">
               <DropdownMenuLabel>{user?.name}</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem>Settings</DropdownMenuItem>
-              <DropdownMenuItem>Support</DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href="/dashboard/settings">Settings</Link>
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={logout}>
                 <LogOut className="mr-2 h-4 w-4" />
