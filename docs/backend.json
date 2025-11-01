@@ -1,3 +1,4 @@
+
 {
   "entities": {
     "UserProfile": {
@@ -41,7 +42,7 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "Content",
       "type": "object",
-      "description": "Represents content posted by an admin for students to view and react to.",
+      "description": "Represents content posted by an admin for students to view and interact with.",
       "properties": {
         "id": {
           "type": "string",
@@ -57,12 +58,27 @@
         },
         "body": {
           "type": "string",
-          "description": "The main text/body of the content."
+          "description": "The main text/body of the content (for announcements or form descriptions)."
         },
         "imageUrl": {
           "type": "string",
           "format": "uri",
-          "description": "Optional URL for an image associated with the content."
+          "description": "Optional URL for an image associated with an announcement."
+        },
+        "type": {
+            "type": "string",
+            "enum": ["announcement", "poll", "form"],
+            "description": "The type of content."
+        },
+        "options": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "An array of options for a poll."
+        },
+        "formUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL for a form."
         },
         "createdAt": {
           "type": "string",
@@ -74,7 +90,7 @@
         "id",
         "adminId",
         "title",
-        "body",
+        "type",
         "createdAt"
       ]
     },
@@ -82,7 +98,7 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "Reaction",
       "type": "object",
-      "description": "Represents a student's reaction to a piece of content.",
+      "description": "Represents a student's reaction (like or comment) to a piece of content.",
       "properties": {
         "id": {
           "type": "string",
@@ -98,7 +114,8 @@
         },
         "type": {
           "type": "string",
-          "description": "Type of reaction (e.g., 'like', 'comment', 'emoji')."
+          "enum": ["like", "comment"],
+          "description": "Type of reaction."
         },
         "comment": {
           "type": "string",
@@ -117,6 +134,20 @@
         "type",
         "createdAt"
       ]
+    },
+    "PollVote": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Poll Vote",
+      "type": "object",
+      "description": "Represents a student's vote on a poll.",
+      "properties": {
+          "id": { "type": "string" },
+          "studentId": { "type": "string" },
+          "contentId": { "type": "string" },
+          "option": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "studentId", "contentId", "option", "createdAt"]
     }
   },
   "auth": {
@@ -138,15 +169,24 @@
         "schema": {
           "$ref": "#/entities/Content"
         },
-        "description": "Stores content posted by admins."
+        "description": "Stores content (announcements, polls, forms) posted by admins."
       },
       {
         "path": "/content/{contentId}/reactions/{reactionId}",
         "schema": {
           "$ref": "#/entities/Reaction"
         },
-        "description": "Stores reactions to content."
+        "description": "Stores reactions (likes/comments) to content."
+      },
+      {
+        "path": "/content/{contentId}/votes/{voteId}",
+        "schema": {
+            "$ref": "#/entities/PollVote"
+        },
+        "description": "Stores student votes for polls."
       }
     ]
   }
 }
+
+    

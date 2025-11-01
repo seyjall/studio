@@ -13,7 +13,6 @@ service cloud.firestore {
     }
 
     function isRole(role) {
-      // Ensure the user exists and has a role before checking it.
       return exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role;
     }
@@ -35,8 +34,7 @@ service cloud.firestore {
 
     match /content/{contentId} {
       allow read: if isSignedIn();
-      allow create, update: if isAdmin();
-      allow delete: if isAdmin();
+      allow create, update, delete: if isAdmin();
     }
 
     match /content/{contentId}/reactions/{reactionId} {
@@ -45,5 +43,17 @@ service cloud.firestore {
       // Users can only update/delete their own reactions.
       allow update, delete: if isStudent() && resource.data.studentId == request.auth.uid;
     }
+
+    match /content/{contentId}/votes/{voteId} {
+      allow read: if isSignedIn();
+      // A student can create a vote if they are authenticated and haven't voted before in this poll.
+      allow create: if isStudent() && 
+                      request.resource.data.studentId == request.auth.uid &&
+                      !exists(/databases/$(database)/documents/content/$(contentId)/votes/$(request.auth.uid));
+      // Votes cannot be updated or deleted.
+      allow update, delete: if false;
+    }
   }
 }
+
+    

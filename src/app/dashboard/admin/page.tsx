@@ -1,7 +1,8 @@
+
 "use client";
 
 import { useState } from 'react';
-import { Send } from 'lucide-react';
+import { Send, Plus, X, BarChart2, Link2 } from 'lucide-react';
 import { format } from 'date-fns';
 import Image from 'next/image';
 import {
@@ -24,6 +25,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Separator } from '@/components/ui/separator';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAuth } from '@/hooks/use-auth';
 import { useFirebase, useCollection } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
@@ -34,11 +36,18 @@ export default function AdminDashboard() {
   const { user } = useAuth();
   const { firestore } = useFirebase();
   const { toast } = useToast();
-
+  
+  const [activeTab, setActiveTab] = useState("announcement");
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [isPosting, setIsPosting] = useState(false);
+
+  // Poll state
+  const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
+
+  // Form state
+  const [formUrl, setFormUrl] = useState('');
 
   const contentQuery = useMemoFirebase(() => {
     if (!firestore) return null;
@@ -60,44 +69,74 @@ export default function AdminDashboard() {
     }
   };
 
+  const resetForm = () => {
+    setTitle('');
+    setBody('');
+    setImagePreview(null);
+    setPollOptions(['', '']);
+    setFormUrl('');
+    const fileInput = document.getElementById('picture') as HTMLInputElement;
+    if (fileInput) fileInput.value = '';
+  };
+
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firestore || !user || (!body.trim() && !title.trim())) {
+    if (!firestore || !user || !title.trim()) {
       toast({
         variant: 'destructive',
         title: 'Error',
-        description: 'Post title and content cannot be empty.',
+        description: 'Post title cannot be empty.',
       });
       return;
     }
+
+    let docData: Omit<Content, 'id' | 'createdAt'> & { createdAt: any } = {
+        adminId: user.uid,
+        title: title.trim(),
+        type: activeTab as 'announcement' | 'poll' | 'form',
+        createdAt: serverTimestamp(),
+    };
+    
+    // Add content-specific data
+    switch(activeTab) {
+        case 'announcement':
+            if (!body.trim()) {
+                toast({ variant: 'destructive', title: 'Error', description: 'Announcement content cannot be empty.' });
+                return;
+            }
+            docData.body = body.trim();
+            if (imagePreview) docData.imageUrl = imagePreview;
+            break;
+        case 'poll':
+            const validOptions = pollOptions.map(opt => opt.trim()).filter(opt => opt !== '');
+            if (validOptions.length < 2) {
+                toast({ variant: 'destructive', title: 'Error', description: 'Polls must have at least two options.' });
+                return;
+            }
+            docData.options = validOptions;
+            break;
+        case 'form':
+            if (!formUrl.trim() || !formUrl.startsWith('http')) {
+                toast({ variant: 'destructive', title: 'Error', description: 'Please enter a valid URL for the form.' });
+                return;
+            }
+            docData.formUrl = formUrl.trim();
+            if (body.trim()) docData.body = body.trim();
+            break;
+    }
+
+
     setIsPosting(true);
 
     try {
-      const docData: Omit<Content, 'id' | 'createdAt'> = {
-        adminId: user.uid,
-        title: title.trim(),
-        body: body.trim(),
-        createdAt: serverTimestamp() as Timestamp,
-      };
-
-      if (imagePreview) {
-        docData.imageUrl = imagePreview;
-      }
-
       await addDoc(collection(firestore, 'content'), docData);
 
       toast({
         title: 'Success!',
-        description: 'Your post has been created.',
+        description: `Your ${activeTab} has been created.`,
       });
 
-      // Reset form
-      setTitle('');
-      setBody('');
-      setImagePreview(null);
-      // Clear file input
-      const fileInput = document.getElementById('picture') as HTMLInputElement;
-      if (fileInput) fileInput.value = '';
+      resetForm();
 
     } catch (error: any) {
       console.error('Error creating post: ', error);
@@ -111,84 +150,149 @@ export default function AdminDashboard() {
     }
   };
 
-  const countReactions = (reactions: Reaction[] | undefined, type: 'like' | 'comment') => {
-    if (!reactions) return 0;
-    return reactions.filter(r => r.type === type).length;
-  }
+  const handlePollOptionChange = (index: number, value: string) => {
+    const newOptions = [...pollOptions];
+    newOptions[index] = value;
+    setPollOptions(newOptions);
+  };
+
+  const addPollOption = () => {
+    setPollOptions([...pollOptions, '']);
+  };
+
+  const removePollOption = (index: number) => {
+    if (pollOptions.length <= 2) return; // Must have at least 2 options
+    const newOptions = pollOptions.filter((_, i) => i !== index);
+    setPollOptions(newOptions);
+  };
+
 
   return (
     <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
       <div className="lg:col-span-2 space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle>Create a New Post</CardTitle>
+            <CardTitle>Create New Content</CardTitle>
             <CardDescription>
-              Share an announcement, resource, or update with the students.
+              Choose the type of content you want to share with students.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleCreatePost} className="space-y-4">
-              <Input
-                placeholder="Post title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                disabled={isPosting}
-              />
-              <Textarea
-                placeholder="What's on your mind?"
-                className="min-h-[120px]"
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                disabled={isPosting}
-              />
-              {imagePreview && (
-                <div className="relative">
-                  <Image
-                    src={imagePreview}
-                    alt="Image preview"
-                    width={500}
-                    height={300}
-                    className="rounded-md object-cover w-full aspect-video"
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+              <TabsList className="grid w-full grid-cols-3">
+                <TabsTrigger value="announcement">Announcement</TabsTrigger>
+                <TabsTrigger value="poll"><BarChart2 className="mr-2 h-4 w-4"/>Poll</TabsTrigger>
+                <TabsTrigger value="form"><Link2 className="mr-2 h-4 w-4"/>Form</TabsTrigger>
+              </TabsList>
+
+              <form onSubmit={handleCreatePost} className="space-y-4 pt-4">
+                 <Input
+                    placeholder="Content title"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    disabled={isPosting}
                   />
+
+                <TabsContent value="announcement" className="m-0 space-y-4">
+                  <Textarea
+                    placeholder="What's on your mind?"
+                    className="min-h-[120px]"
+                    value={body}
+                    onChange={(e) => setBody(e.target.value)}
+                    disabled={isPosting}
+                  />
+                  {imagePreview && (
+                    <div className="relative">
+                      <Image
+                        src={imagePreview}
+                        alt="Image preview"
+                        width={500}
+                        height={300}
+                        className="rounded-md object-cover w-full aspect-video"
+                      />
+                    </div>
+                  )}
+                   <Button variant="outline" asChild className="w-fit">
+                      <label htmlFor="picture" className="cursor-pointer">
+                        Add Image
+                      </label>
+                    </Button>
+                    <Input id="picture" type="file" className="hidden" onChange={handleImageChange} accept="image/*" disabled={isPosting} />
+                </TabsContent>
+
+                <TabsContent value="poll" className="m-0 space-y-4">
+                    <div className="space-y-2">
+                        <label className="text-sm font-medium">Poll Options</label>
+                        {pollOptions.map((option, index) => (
+                            <div key={index} className="flex items-center gap-2">
+                                <Input 
+                                    placeholder={`Option ${index + 1}`}
+                                    value={option}
+                                    onChange={(e) => handlePollOptionChange(index, e.target.value)}
+                                    disabled={isPosting}
+                                />
+                                <Button 
+                                    type="button" 
+                                    variant="ghost" 
+                                    size="icon" 
+                                    onClick={() => removePollOption(index)} 
+                                    disabled={pollOptions.length <= 2 || isPosting}
+                                >
+                                    <X className="h-4 w-4"/>
+                                </Button>
+                            </div>
+                        ))}
+                    </div>
+                     <Button type="button" variant="outline" onClick={addPollOption} disabled={isPosting}>
+                        <Plus className="mr-2 h-4 w-4"/> Add Option
+                    </Button>
+                </TabsContent>
+
+                <TabsContent value="form" className="m-0 space-y-4">
+                    <Input
+                        placeholder="https://forms.gle/example"
+                        value={formUrl}
+                        onChange={(e) => setFormUrl(e.target.value)}
+                        disabled={isPosting}
+                        type="url"
+                    />
+                    <Textarea
+                        placeholder="Optional: Add a short description for the form."
+                        className="min-h-[80px]"
+                        value={body}
+                        onChange={(e) => setBody(e.target.value)}
+                        disabled={isPosting}
+                    />
+                </TabsContent>
+
+                <div className="flex justify-end items-center pt-4">
+                    <Button type="submit" disabled={isPosting}>
+                      {isPosting ? 'Posting...' : <><Send className="mr-2 h-4 w-4" /> Post Content</>}
+                    </Button>
                 </div>
-              )}
-              <div className="flex justify-between items-center">
-                <Button variant="outline" asChild>
-                  <label htmlFor="picture" className="cursor-pointer">
-                    Add Image
-                  </label>
-                </Button>
-                <Input id="picture" type="file" className="hidden" onChange={handleImageChange} accept="image/*" disabled={isPosting} />
-                <Button type="submit" disabled={isPosting}>
-                  {isPosting ? 'Posting...' : <><Send className="mr-2 h-4 w-4" /> Post</>}
-                </Button>
-              </div>
-            </form>
+              </form>
+            </Tabs>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle>Recent Posts</CardTitle>
-            <CardDescription>A list of your most recent posts.</CardDescription>
+            <CardTitle>Recent Content</CardTitle>
+            <CardDescription>A list of your most recent announcements, polls, and forms.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {postsLoading && <p>Loading posts...</p>}
-            {!postsLoading && posts?.length === 0 && <p className="text-muted-foreground">No posts yet.</p>}
+            {!postsLoading && posts?.length === 0 && <p className="text-muted-foreground">No content created yet.</p>}
             {posts?.slice(0, 3).map((post, index) => (
               <div key={post.id}>
                 <div className="grid gap-2">
-                  {post.imageUrl && (
-                    <div className="relative aspect-video mb-2">
-                      <Image src={post.imageUrl} alt="Post image" fill className="rounded-md object-cover" />
-                    </div>
-                  )}
                    <div>
                       <p className="font-semibold">{post.title}</p>
-                      <p className="text-sm text-muted-foreground">{post.body.substring(0, 150)}{post.body.length > 150 ? '...' : ''}</p>
+                      <p className="text-sm text-muted-foreground">{post.body ? post.body.substring(0, 100) + (post.body.length > 100 ? '...' : '') : `A ${post.type} has been posted.`}</p>
                    </div>
                   <div className="flex items-center gap-4 text-xs text-muted-foreground">
                     <span>{post.createdAt ? format(post.createdAt.toDate(), 'MMM d, yyyy') : 'Just now'}</span>
+                    <span className="capitalize font-medium py-1 px-2 rounded-md bg-muted">{post.type}</span>
                   </div>
                 </div>
                 {index < (posts.length > 3 ? 2 : posts.length -1) && <Separator className="my-4" />}
@@ -202,14 +306,14 @@ export default function AdminDashboard() {
         <Card>
           <CardHeader>
             <CardTitle>Engagement Overview</CardTitle>
-            <CardDescription>Statistics for all posts.</CardDescription>
+            <CardDescription>Statistics for all content.</CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-4 text-center">
              {postsLoading ? <p>Loading stats...</p> : (
                 <>
                     <div>
                         <p className="text-2xl font-bold">{posts?.length ?? 0}</p>
-                        <p className="text-sm text-muted-foreground">Total Posts</p>
+                        <p className="text-sm text-muted-foreground">Total Content</p>
                     </div>
                 </>
              )}
@@ -219,3 +323,5 @@ export default function AdminDashboard() {
     </div>
   );
 }
+
+    
