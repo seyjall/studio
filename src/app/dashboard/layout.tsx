@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 import type { PropsWithChildren } from 'react';
 import Link from 'next/link';
@@ -11,6 +11,7 @@ import {
   Users,
   LogOut,
 } from 'lucide-react';
+import { formatDistanceToNow } from 'date-fns';
 
 import {
   SidebarProvider,
@@ -36,6 +37,9 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useAuth, UserRole } from '@/hooks/use-auth';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { notifications } from '@/lib/mock-data';
+import { Separator } from '@/components/ui/separator';
 
 function AppLogo() {
   return (
@@ -109,10 +113,40 @@ export default function DashboardLayout({ children }: PropsWithChildren) {
           <div className="w-full flex-1">
             <h1 className="text-lg font-semibold md:text-2xl font-headline">{pageTitle}</h1>
           </div>
-          <Button variant="ghost" size="icon" className="rounded-full">
-            <Bell className="h-5 w-5" />
-            <span className="sr-only">Toggle notifications</span>
-          </Button>
+          <Sheet>
+            <SheetTrigger asChild>
+              <Button variant="ghost" size="icon" className="rounded-full relative">
+                <Bell className="h-5 w-5" />
+                <span className="sr-only">Toggle notifications</span>
+                {notifications.length > 0 && (
+                    <span className="absolute top-0 right-0 h-2 w-2 rounded-full bg-primary" />
+                )}
+              </Button>
+            </SheetTrigger>
+            <SheetContent>
+                <SheetHeader>
+                    <SheetTitle>Notifications</SheetTitle>
+                </SheetHeader>
+                <div className="mt-4 space-y-4">
+                    {notifications.map((notification, index) => (
+                        <div key={notification.id} className="grid gap-2">
+                           <div className='flex items-start gap-3'>
+                                <Avatar className="h-8 w-8 border mt-1">
+                                    <AvatarImage src={notification.author.avatarUrl} alt={notification.author.name} />
+                                    <AvatarFallback>{notification.author.name.charAt(0)}</AvatarFallback>
+                                </Avatar>
+                                <div>
+                                    <p className="text-sm"><span className="font-medium">{notification.author.name}</span> {notification.text}</p>
+                                    <p className="text-xs text-muted-foreground">{formatDistanceToNow(new Date(notification.timestamp), { addSuffix: true })}</p>
+                                </div>
+                           </div>
+                           {index < notifications.length - 1 && <Separator className="mt-2" />}
+                        </div>
+                    ))}
+                </div>
+            </SheetContent>
+          </Sheet>
+
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className="rounded-full">

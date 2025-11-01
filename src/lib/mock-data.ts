@@ -23,6 +23,17 @@ export type Comment = {
   timestamp: string;
 };
 
+export type Notification = {
+  id: string;
+  author: {
+    name: string;
+    avatarUrl: string;
+  };
+  text: string;
+  timestamp: string;
+};
+
+
 export const mockPosts: Post[] = [
   {
     id: 'post1',
@@ -84,6 +95,27 @@ export const mockPosts: Post[] = [
       comments: [],
     },
   },
+];
+
+export const notifications: Notification[] = [
+  {
+    id: 'notif1',
+    author: { name: 'Alice', avatarUrl: 'https://picsum.photos/seed/student1/40/40' },
+    text: 'commented on your post: "Great news! We have a guest lecture..."',
+    timestamp: '2023-10-24T09:15:00Z'
+  },
+  {
+    id: 'notif2',
+    author: { name: 'Bob', avatarUrl: 'https://picsum.photos/seed/student2/40/40' },
+    text: 'liked your post: "Reminder: The deadline for the Mid-term project..."',
+    timestamp: '2023-10-24T08:30:00Z'
+  },
+  {
+    id: 'notif3',
+    author: { name: 'Dr. Evelyn Reed', avatarUrl: 'https://picsum.photos/seed/admin1/40/40' },
+    text: 'posted a new announcement: "Library closure this weekend."',
+    timestamp: '2023-10-23T18:00:00Z'
+  }
 ];
 
 export const engagementData = mockPosts.map((post, index) => ({
