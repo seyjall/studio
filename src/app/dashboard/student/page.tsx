@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { formatDistanceToNow } from 'date-fns';
 import { Heart, MessageSquare } from 'lucide-react';
 import Image from 'next/image';
@@ -15,6 +15,7 @@ import {
   getDoc,
   getDocs,
   where,
+  Timestamp
 } from 'firebase/firestore';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -23,9 +24,11 @@ import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Textarea } from '@/components/ui/textarea';
 import { Separator } from '@/components/ui/separator';
-import { useAuth, type AppUser } from '@/hooks/use-auth';
+import { useAuth as useAppAuth, type AppUser } from '@/hooks/use-auth';
 import { useCollection, useFirebase } from '@/firebase';
 import { useMemoFirebase } from '@/firebase/provider';
+import { setDocumentNonBlocking, addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { useToast } from '@/hooks/use-toast';
 
 // Define more specific types based on backend.json
 export interface PostAuthor {
@@ -40,7 +43,7 @@ export interface Reaction {
   contentId: string;
   type: 'like' | 'comment';
   comment?: string;
-  createdAt: any; // Firestore Timestamp
+  createdAt: Timestamp; // Firestore Timestamp
   author?: AppUser; // Populated client-side
 }
 
@@ -50,7 +53,7 @@ export interface Content {
   title: string;
   body: string;
   imageUrl?: string;
-  createdAt: any; // Firestore Timestamp
+  createdAt: Timestamp; // Firestore Timestamp
   author?: PostAuthor; // Populated client-side
   reactions?: Reaction[]; // Populated client-side
 }
@@ -58,9 +61,8 @@ export interface Content {
 const useUsers = () => {
     const { firestore } = useFirebase();
     const [users, setUsers] = useState<Record<string, AppUser>>({});
-    const [isLoading, setIsLoading] = useState(true);
 
-    const fetchUser = async (uid: string) => {
+    const fetchUser = useMemo(() => async (uid: string) => {
         if (!firestore || users[uid]) return;
         try {
             const userRef = doc(firestore, 'users', uid);
@@ -71,13 +73,10 @@ const useUsers = () => {
         } catch (error) {
             console.error("Error fetching user:", error);
         }
-    };
+    }, [firestore, users]);
 
-    const finishedLoading = () => {
-        setIsLoading(false);
-    }
 
-    return { users, isLoading, fetchUser, finishedLoading };
+    return { users, fetchUser };
 }
 
 
@@ -94,7 +93,11 @@ const useContent = () => {
     const { data: rawPosts } = useCollection<Content>(contentQuery);
 
     useEffect(() => {
-        if (!rawPosts || !firestore) return;
+        if (!rawPosts || !firestore) {
+            if(rawPosts === null && firestore) setIsLoading(false);
+            return;
+        }
+
 
         const fetchAuthors = async () => {
             const postsWithAuthors = await Promise.all(
@@ -124,9 +127,10 @@ const useContent = () => {
 
 
 export default function StudentDashboard() {
-  const { user } = useAuth();
+  const { user } = useAppAuth();
   const { firestore } = useFirebase();
   const { posts, isLoading: postsLoading } = useContent();
+  const { toast } = useToast();
 
   const [newComments, setNewComments] = useState<{ [key: string]: string }>({});
 
@@ -135,48 +139,50 @@ export default function StudentDashboard() {
 
     const commentText = newComments[postId].trim();
 
-    try {
-      await addDoc(collection(firestore, `content/${postId}/reactions`), {
+    const reactionColRef = collection(firestore, `content/${postId}/reactions`);
+    addDocumentNonBlocking(reactionColRef, {
         studentId: user.uid,
         contentId: postId,
         type: 'comment',
         comment: commentText,
         createdAt: serverTimestamp(),
-      });
-      // Clear the input field after successful submission
-      setNewComments(prev => ({ ...prev, [postId]: '' }));
-    } catch (error) {
-      console.error("Error posting comment: ", error);
-    }
+    });
+
+    setNewComments(prev => ({ ...prev, [postId]: '' }));
+    toast({ title: "Comment posted!" });
   };
 
   const handleLike = async (postId: string) => {
     if (!firestore || !user) return;
     try {
         const reactionsRef = collection(firestore, `content/${postId}/reactions`);
-        // Simple check to prevent duplicate likes from the same user.
-        // A more robust solution might use a subcollection of likes per user.
         const q = query(reactionsRef, where("studentId", "==", user.uid), where("type", "==", "like"));
         const existingLikes = await getDocs(q);
 
         if (existingLikes.empty) {
-            await addDoc(reactionsRef, {
+            addDocumentNonBlocking(reactionsRef, {
                 studentId: user.uid,
                 contentId: postId,
                 type: 'like',
                 createdAt: serverTimestamp(),
             });
+            toast({ title: "Post liked!" });
         } else {
-            console.log("User has already liked this post.");
+            toast({ title: "You've already liked this post."});
         }
-    } catch (error) {
+    } catch (error: any) {
         console.error("Error liking post: ", error);
+        toast({ variant: "destructive", title: "Error", description: error.message });
     }
   };
 
 
   if (postsLoading) {
-    return <div>Loading posts...</div>
+    return <div className="text-center p-8">Loading posts...</div>
+  }
+  
+  if (posts.length === 0) {
+      return <div className="text-center p-8 text-muted-foreground">No posts have been made yet.</div>
   }
 
   return (
@@ -207,7 +213,7 @@ interface PostCardProps {
 
 function PostCard({ post, user, onLike, onComment, commentText, onCommentChange }: PostCardProps) {
     const { firestore } = useFirebase();
-    const { users, fetchUser, finishedLoading, isLoading: usersLoading } = useUsers();
+    const { users, fetchUser } = useUsers();
     
     const reactionsQuery = useMemoFirebase(() => {
         if (!firestore) return null;
@@ -222,13 +228,10 @@ function PostCard({ post, user, onLike, onComment, commentText, onCommentChange 
     useEffect(() => {
         if (comments.length > 0) {
             comments.forEach(comment => {
-                fetchUser(comment.studentId);
+                if(comment.studentId) fetchUser(comment.studentId);
             });
-            finishedLoading();
-        } else {
-            finishedLoading();
         }
-    }, [comments, fetchUser, finishedLoading]);
+    }, [comments, fetchUser]);
 
 
     const getCommentAuthor = (studentId: string): AppUser | undefined => {
@@ -254,15 +257,15 @@ function PostCard({ post, user, onLike, onComment, commentText, onCommentChange 
               <p className="text-lg font-semibold mb-2">{post.title}</p>
               {post.imageUrl && (
                 <div className="relative aspect-video mb-4">
-                    <Image src={post.imageUrl} alt="Post image" fill className="rounded-md object-cover" />
+                    <Image src={post.imageUrl} alt={post.title} fill className="rounded-md object-cover" />
                 </div>
               )}
               <p className="text-sm text-foreground/90 whitespace-pre-wrap">{post.body}</p>
             </CardContent>
             <CardFooter className="flex flex-col items-start gap-4">
               <div className="flex justify-between w-full text-sm text-muted-foreground">
-                <span>{likes} Likes</span>
-                <span>{comments.length} Comments</span>
+                <span>{likes} {likes === 1 ? 'Like' : 'Likes'}</span>
+                <span>{comments.length} {comments.length === 1 ? 'Comment' : 'Comments'}</span>
               </div>
               <Separator />
               <div className="grid grid-cols-2 w-full gap-2">
@@ -270,7 +273,7 @@ function PostCard({ post, user, onLike, onComment, commentText, onCommentChange 
                   <Heart className="mr-2 h-4 w-4" /> Like
                 </Button>
                 <CollapsibleTrigger asChild>
-                  <Button variant="ghost" className="w-full">
+                  <Button variant="ghost" className="w-full" disabled={comments.length === 0 && !user}>
                       <MessageSquare className="mr-2 h-4 w-4" /> Comment
                   </Button>
                 </CollapsibleTrigger>
@@ -278,9 +281,9 @@ function PostCard({ post, user, onLike, onComment, commentText, onCommentChange 
               <CollapsibleContent className="w-full space-y-4 pt-4">
                   <Separator />
                   <div className="space-y-4">
-                      {(reactionsLoading || usersLoading) ? <p>Loading comments...</p> : comments.map(comment => {
+                      {reactionsLoading ? <p className="text-sm text-muted-foreground">Loading comments...</p> : comments.map(comment => {
                           const author = getCommentAuthor(comment.studentId);
-                          if (!author) return null;
+                          if (!author) return <div key={comment.id} className="flex items-start gap-4"><div className="text-sm text-muted-foreground">Loading comment...</div></div>;
                           return (
                               <div key={comment.id} className="flex items-start gap-4">
                                   <Avatar className="h-8 w-8 border">
@@ -301,7 +304,7 @@ function PostCard({ post, user, onLike, onComment, commentText, onCommentChange 
                       })}
                   </div>
                   {user && (
-                    <div className="flex w-full items-center gap-2">
+                    <div className="flex w-full items-center gap-2 pt-4">
                         <Avatar className="h-8 w-8 border">
                             <AvatarImage src={user.avatarUrl} alt={user.name} />
                             <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
@@ -321,5 +324,3 @@ function PostCard({ post, user, onLike, onComment, commentText, onCommentChange 
         </Collapsible>
     )
 }
-
-    

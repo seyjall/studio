@@ -7,6 +7,10 @@ service cloud.firestore {
     function isOwner(userId) {
       return request.auth.uid == userId;
     }
+    
+    function isSignedIn() {
+      return request.auth != null;
+    }
 
     function isRole(role) {
       // Ensure the user exists and has a role before checking it.
@@ -23,8 +27,8 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      // Admins can read any user profile, students can only read their own.
-      allow read: if isAdmin() || isOwner(userId);
+      // Any authenticated user can read public profile info.
+      allow read: if isSignedIn();
       // Users can only write to their own profile.
       allow write: if isOwner(userId);
     }
@@ -42,5 +46,3 @@ service cloud.firestore {
     }
   }
 }
-
-    
