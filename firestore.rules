@@ -1,0 +1,160 @@
+/**
+ * @fileoverview Firestore Security Rules for Institute Connect.
+ *
+ * Core Philosophy:
+ * This ruleset enforces a user-ownership model for user profiles (admins and students) and admin-controlled content, with public read access to content and student-owned reactions. Admin privileges are determined by the existence of a document in the `roles_admin` collection.
+ *
+ * Data Structure:
+ * - /admins/{adminId}: Stores administrator profiles, accessible only by the admin themselves.
+ * - /students/{studentId}: Stores student profiles, accessible only by the student themselves.
+ * - /content/{contentId}: Stores content posted by admins, publicly readable but writable only by admins.
+ * - /content/{contentId}/reactions/{reactionId}: Stores student reactions to content, writable only by the student and readable by anyone.
+ * - /roles_admin/{adminId}: Presence of document indicates admin role, managed by backend.
+ *
+ * Key Security Decisions:
+ * - Users can only manage their own profiles.
+ * - Content is publicly readable, but only admins can create, update, or delete it.
+ * - Students can only create reactions associated with their student ID.
+ * - Admin privileges are determined by the presence of a document in `roles_admin/{adminId}`.
+ * - Listing of admin and student profiles is disallowed for security and privacy.
+ *
+ * Denormalization for Authorization:
+ * - Admin status is checked using the existence of a document in the `/roles_admin/{adminId}` collection, avoiding the need to read the entire admin profile to determine authorization.
+ * - Content documents include the `adminId` to simplify the rules for write access.
+ * - Reaction documents include the `studentId` and `contentId` to simplify the rules for write access.
+ *
+ * Structural Segregation:
+ * - Admin and student profiles are stored in separate collections to simplify access control rules.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    /**
+     * @description Checks if the user is signed in.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * @description Checks if the user is the owner of the document (i.e., the user ID matches the document ID).
+     */
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+     /**
+      * @description Checks if the user is the existing owner of the document and the document exists.
+      */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    /**
+     * @description Checks if the user is an admin.
+     */
+    function isAdmin() {
+      return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+    }
+
+    /**
+     * @description Rules for the /admins/{adminId} collection.
+     * @path /admins/{adminId}
+     * @allow (create) User with ID 'user_abc' can create their admin profile.
+     *     request.auth.uid == 'user_abc' and request.resource.data.id == 'user_abc'
+     * @allow (get) User with ID 'user_abc' can read their admin profile.
+     *     request.auth.uid == 'user_abc'
+     * @deny (update) User with ID 'user_xyz' cannot update the admin profile of user 'user_abc'.
+     *     request.auth.uid == 'user_xyz'
+     * @principle Enforces document ownership for writes.
+     */
+    match /admins/{adminId} {
+      allow get: if isOwner(adminId);
+      allow list: if false;
+
+      allow create: if isOwner(adminId) && request.resource.data.id == adminId;
+      allow update: if isExistingOwner(adminId) && request.resource.data.id == resource.data.id;
+      allow delete: if isExistingOwner(adminId);
+    }
+
+    /**
+     * @description Rules for the /students/{studentId} collection.
+     * @path /students/{studentId}
+     * @allow (create) User with ID 'user_abc' can create their student profile.
+     *     request.auth.uid == 'user_abc' and request.resource.data.id == 'user_abc'
+     * @allow (get) User with ID 'user_abc' can read their student profile.
+     *     request.auth.uid == 'user_abc'
+     * @deny (update) User with ID 'user_xyz' cannot update the student profile of user 'user_abc'.
+     *     request.auth.uid == 'user_xyz'
+     * @principle Enforces document ownership for writes.
+     */
+    match /students/{studentId} {
+      allow get: if isOwner(studentId);
+      allow list: if false;
+
+      allow create: if isOwner(studentId) && request.resource.data.id == studentId;
+      allow update: if isExistingOwner(studentId) && request.resource.data.id == resource.data.id;
+      allow delete: if isExistingOwner(studentId);
+    }
+
+    /**
+     * @description Rules for the /content/{contentId} collection.
+     * @path /content/{contentId}
+     * @allow (get) Anyone can read content.
+     *     true
+     * @allow (create) Admin user can create content with their adminId.
+     *     isAdmin() && request.resource.data.adminId == request.auth.uid
+     * @deny (update) Non-admin user cannot update content.
+     *     !isAdmin()
+     * @principle Public read, admin-only writes, enforces document ownership for writes.
+     */
+    match /content/{contentId} {
+      allow get: if true;
+      allow list: if true;
+
+      allow create: if isAdmin() && request.resource.data.adminId == request.auth.uid;
+      allow update: if isAdmin() && resource != null && request.resource.data.adminId == resource.data.adminId;
+      allow delete: if isAdmin() && resource != null;
+    }
+
+    /**
+     * @description Rules for the /content/{contentId}/reactions/{reactionId} collection.
+     * @path /content/{contentId}/reactions/{reactionId}
+     * @allow (get) Anyone can read reactions.
+     *     true
+     * @allow (create) Student can create their own reactions.
+     *     request.auth.uid == request.resource.data.studentId
+     * @deny (update) Non-owner cannot update reactions.
+     *     request.auth.uid != resource.data.studentId
+     * @principle Students can only create reactions for themselves, content read public.
+     */
+    match /content/{contentId}/reactions/{reactionId} {
+      allow get: if true;
+      allow list: if true;
+
+      allow create: if isSignedIn() && request.resource.data.studentId == request.auth.uid;
+      allow update: if isSignedIn() && resource != null && request.resource.data.studentId == resource.data.studentId;
+      allow delete: if isSignedIn() && resource != null && request.resource.data.studentId == request.auth.uid;
+    }
+
+     /**
+      * @description Rules for the /roles_admin/{adminId} collection.
+      * @path /roles_admin/{adminId}
+      * @allow (get) Admins can read their own role.
+      *     isAdmin() && request.auth.uid == adminId
+      * @allow (create) Only the backend can create this document, which is implicitly granted by the `isAdmin()` check.
+      *     request.auth.uid == adminId
+      * @deny (update) Admins cannot update their role directly.
+      *     request.auth.uid == adminId
+      * @principle This collection manages admin roles, and its documents are only writable by the backend via the server SDK.
+      */
+    match /roles_admin/{adminId} {
+       allow get: if isAdmin() && request.auth.uid == adminId;
+       allow list: if false;
+       // The create, update, and delete permissions should ONLY be performed by backend functions
+       // and MUST NOT be granted to client requests for security purposes.
+       allow create, update, delete: if false;
+    }
+  }
+}

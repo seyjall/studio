@@ -1,0 +1,227 @@
+{
+  "entities": {
+    "Admin": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Admin",
+      "type": "object",
+      "description": "Represents an administrator user within the Institute Connect application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Admin entity."
+        },
+        "email": {
+          "type": "string",
+          "description": "Institute email address of the administrator.",
+          "format": "email"
+        },
+        "name": {
+          "type": "string",
+          "description": "Full name of the administrator."
+        }
+      },
+      "required": [
+        "id",
+        "email",
+        "name"
+      ]
+    },
+    "Student": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Student",
+      "type": "object",
+      "description": "Represents a student user within the Institute Connect application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Student entity."
+        },
+        "email": {
+          "type": "string",
+          "description": "Institute email address of the student.",
+          "format": "email"
+        },
+        "name": {
+          "type": "string",
+          "description": "Full name of the student."
+        }
+      },
+      "required": [
+        "id",
+        "email",
+        "name"
+      ]
+    },
+    "Content": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Content",
+      "type": "object",
+      "description": "Represents content posted by an admin for students to view and react to.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Content entity."
+        },
+        "adminId": {
+          "type": "string",
+          "description": "Reference to Admin. (Relationship: Admin 1:N Content)"
+        },
+        "title": {
+          "type": "string",
+          "description": "Title of the content."
+        },
+        "body": {
+          "type": "string",
+          "description": "The main text/body of the content."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the content was created.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "adminId",
+        "title",
+        "body",
+        "createdAt"
+      ]
+    },
+    "Reaction": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Reaction",
+      "type": "object",
+      "description": "Represents a student's reaction to a piece of content.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Reaction entity."
+        },
+        "studentId": {
+          "type": "string",
+          "description": "Reference to Student. (Relationship: Student 1:N Reaction)"
+        },
+        "contentId": {
+          "type": "string",
+          "description": "Reference to Content. (Relationship: Content 1:N Reaction)"
+        },
+        "type": {
+          "type": "string",
+          "description": "Type of reaction (e.g., 'like', 'comment', 'emoji')."
+        },
+        "comment": {
+          "type": "string",
+          "description": "The text of the comment, can be null if reaction type is not a comment."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the reaction was created.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "studentId",
+        "contentId",
+        "type",
+        "createdAt"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/admins/{adminId}",
+        "definition": {
+          "entityName": "Admin",
+          "schema": {
+            "$ref": "#/backend/entities/Admin"
+          },
+          "description": "Stores administrator user profiles. Path-based ownership for data access control.",
+          "params": [
+            {
+              "name": "adminId",
+              "description": "The unique identifier for the administrator."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/students/{studentId}",
+        "definition": {
+          "entityName": "Student",
+          "schema": {
+            "$ref": "#/backend/entities/Student"
+          },
+          "description": "Stores student user profiles. Path-based ownership for data access control.",
+          "params": [
+            {
+              "name": "studentId",
+              "description": "The unique identifier for the student."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/content/{contentId}",
+        "definition": {
+          "entityName": "Content",
+          "schema": {
+            "$ref": "#/backend/entities/Content"
+          },
+          "description": "Stores content posted by admins. The `adminId` field is used for authorization.",
+          "params": [
+            {
+              "name": "contentId",
+              "description": "The unique identifier for the content."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/content/{contentId}/reactions/{reactionId}",
+        "definition": {
+          "entityName": "Reaction",
+          "schema": {
+            "$ref": "#/backend/entities/Reaction"
+          },
+          "description": "Stores student reactions to content. Includes `studentId` and `contentId` for associating reactions with students and content.",
+          "params": [
+            {
+              "name": "contentId",
+              "description": "The unique identifier for the content."
+            },
+            {
+              "name": "reactionId",
+              "description": "The unique identifier for the reaction."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/roles_admin/{adminId}",
+        "definition": {
+          "entityName": "Admin",
+          "schema": {
+            "$ref": "#/backend/entities/Admin"
+          },
+          "description": "Stores admin role assignments. Existence of a document indicates admin privileges. Uses existence over content to determine access.",
+          "params": [
+            {
+              "name": "adminId",
+              "description": "The unique identifier for the administrator."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore data structure is designed to support the Institute Connect application's features, focusing on secure access and efficient data retrieval. It addresses the core requirements of user authentication (students and admins), content posting by admins, student reactions to content, and response analysis. The structure prioritizes authorization independence to enable robust security rules and atomic operations.\n\n**Authorization Independence and QAPs:**\n\n*   **Admins Collection:** The `admins` collection stores admin user profiles. Access is restricted to authenticated users, ensuring only admins can manage their data. An existence check on `roles_admin/{uid}` will be used to determine admin status.\n*   **Students Collection:** The `students` collection stores student user profiles. Access is restricted to authenticated users, allowing students to manage their profiles.\n*   **Content Collection:** The `content` collection stores content posted by admins. Each document contains the `adminId` of the creator. This allows rules to verify admin privileges. Security rules ensure only admins can create, update, or delete content. Students can list and read the content.\n*   **Reactions Collection:** The `reactions` collection stores student reactions to content. Each document includes `studentId` and `contentId`. This design enforces that reactions are associated with a student and a specific piece of content. Security rules ensure that students can only create reactions associated with their `studentId` and allows listing reactions.\n\n**Denormalization Strategy:**\n\n*   Admin status is managed through the `roles_admin` collection, allowing for quick and efficient validation of admin privileges without needing to read admin profile documents.\n\n**Structural Segregation:**\n\n*   The structure segregates admin and student data, providing a clear separation of concerns and simplifying security rules. Content and reactions are stored in separate collections to optimize queries and ensure each document adheres to specific security requirements.\n\n**Access Modeling:**\n\n*   **Path-Based Ownership:** The `/users/{userId}` pattern is used for storing user-specific data for both students and admins.\n*   **Global Roles (DBAC):** The `roles_admin` collection is used to manage admin privileges, ensuring that only authorized users can perform administrative tasks.\n\nThis structure ensures that authorization checks are efficient and independent, and data access is restricted to authorized users, improving the overall security and scalability of the Institute Connect application. It supports listing operations (QAPs) by segregating data based on access requirements and leveraging indexed fields (e.g., `studentId`, `contentId`) for filtering."
+  }
+}
